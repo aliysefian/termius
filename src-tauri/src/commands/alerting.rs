@@ -245,6 +245,49 @@ pub async fn notify_test(state: State<'_, AppState>, channel: ChannelKind) -> Ap
     crate::monitoring::engine::send_test(&cfg, channel, &proxies).await.map_err(|m| ApiError::new("notify", m))
 }
 
+/// What File Integrity asks to be sent: a changed watched file, as an alert on the saved channels.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct AlertText {
+    /// The host's name as the person gave it. Its address is never sent.
+    pub target: String,
+    pub rule: String,
+    pub summary: String,
+    /// `critical`, anything else is a warning.
+    pub critical: bool,
+}
+
+/// The message for a channel. Only what the person already sees in the alert is in it.
+pub fn alert_notification(a: &AlertText, at: u64) -> crate::monitoring::notify::Notification {
+    use crate::monitoring::rules::Status;
+    crate::monitoring::notify::Notification {
+        status: if a.critical { Status::Critical } else { Status::Warning },
+        previous: Status::Ok,
+        target: a.target.chars().take(120).collect(),
+        address: None,
+        rule: a.rule.chars().take(160).collect(),
+        summary: a.summary.chars().take(1000).collect(),
+        at,
+        note: None,
+    }
+}
+
+/// Send an alert on every channel that is switched on (Telegram, Bale, email) with the saved settings, and say how
+/// each one went. With no channel on it sends nothing and returns an empty list. Used for File Integrity changes,
+/// which the monitoring engine does not raise itself.
+#[tauri::command]
+pub async fn notify_alert(state: State<'_, AppState>, alert: AlertText) -> ApiResult<Vec<crate::monitoring::notify::Delivery>> {
+    let (_, cfg) = stored_channels(&state)?;
+    let proxies = saved_proxies(&state);
+    let (channels, mut unbuilt) = crate::monitoring::engine::build_channels(&cfg, &proxies);
+    if channels.is_empty() && unbuilt.is_empty() {
+        return Ok(Vec::new());
+    }
+    let n = alert_notification(&alert, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
+    let mut out = state.alert_dispatch.dispatch(&n, &channels, &[]).await;
+    out.append(&mut unbuilt);
+    Ok(out)
+}
+
 // -- the engine ------------------------------------------------------------------------------------------------------------
 
 /// What every watched host last read, the alerts raised since the vault was unlocked, and whether the engine is
@@ -273,4 +316,20 @@ pub async fn monitor_scan(state: State<'_, AppState>, id: Uuid, ports: String) -
 #[tauri::command]
 pub fn monitor_run_now(state: State<'_, AppState>, id: Uuid) {
     state.alerting.run_now(id);
+}
+
+#[cfg(test)]
+mod notify_alert_tests {
+    use super::*;
+    use crate::monitoring::rules::Status;
+
+    #[test]
+    fn a_changed_file_goes_out_as_critical_or_warning_with_no_address_and_bounded_text() {
+        let a = AlertText { target: "web-01".into(), rule: "File Integrity".into(), summary: "x".repeat(5000), critical: true };
+        let n = alert_notification(&a, 7);
+        assert_eq!((n.status, n.previous, n.at), (Status::Critical, Status::Ok, 7));
+        assert!(n.address.is_none());
+        assert_eq!(n.summary.chars().count(), 1000);
+        assert_eq!(alert_notification(&AlertText { critical: false, ..a }, 7).status, Status::Warning);
+    }
 }

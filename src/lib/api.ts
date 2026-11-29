@@ -562,6 +562,9 @@ export const monitoring = {
   getChannels: () => invoke<ChannelsRecord>("get_notify_channels"),
   /** A blank token or password keeps the one saved. */
   saveChannels: (baseRev: number, channels: NotifyChannels) => invoke<ChannelsRecord>("save_notify_channels", { baseRev, channels }),
+  /** Sends an alert on every channel that is switched on and says how each went; none on means an empty list. */
+  notifyAlert: (alert: { target: string; rule: string; summary: string; critical: boolean }) =>
+    invoke<{ channel: ChannelKind; error: string | null }[]>("notify_alert", { alert }),
   /** Sends a test message with the saved settings. */
   testChannel: (channel: ChannelKind) => invoke<void>("notify_test", { channel }),
   snapshot: () => invoke<Snapshot>("monitor_snapshot"),

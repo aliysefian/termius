@@ -162,7 +162,7 @@ pub async fn ssh_connect_adhoc(
     let sink = Arc::new(PaneSink {
         app,
         pane_id: pane_id.clone(),
-        data: on_data,
+        out: Arc::new(super::terminal_windows::PaneOut::new(on_data)),
         log: state.log_slot(&pane_id),
     });
     let mut params = params;

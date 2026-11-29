@@ -8,6 +8,7 @@ import { settings } from "$lib/stores/settings.svelte";
 import type { AdhocTarget, SessionStatus } from "$lib/ssh";
 import { errorMessage, type ForwardRule, type SerialConfig, type Uuid } from "$lib/types";
 import { vaultStore } from "$lib/stores/vault.svelte";
+import { releasePane } from "$lib/terminalio";
 
 export type View =
   | "dashboard"
@@ -50,6 +51,8 @@ export type PaneTarget =
 export interface Pane {
   id: string;
   target: PaneTarget;
+  /** The terminal already has a session (it was moved here from another window): take it over instead of connecting. */
+  attach?: boolean;
 }
 
 export interface Tab {
@@ -502,6 +505,32 @@ class UiStore {
 
   openSerial(config: SerialConfig) {
     this.#openTab({ kind: "serial", config }, `${config.path.split(/[\\/]/).pop()} ${config.baud}`);
+  }
+
+  /**
+   * A terminal arrives from another window: show it in a tab of its own, taking over its session. Nothing connects.
+   * Arriving twice (a repeated announcement) does not add a second tab.
+   */
+  adoptPane(pane: Pane, title: string) {
+    if (this.tabs.some((t) => t.panes.some((p) => p.id === pane.id))) return;
+    const tab: Tab = { id: nextId("tab"), title, panes: [{ ...pane, attach: true }], layout: leaf(pane.id), activePaneId: pane.id };
+    this.tabs.push(tab);
+    this.activeTabId = tab.id;
+    if (this.view === "sftp" || PAGE_VIEWS.includes(this.view)) this.view = "hosts";
+  }
+
+  /**
+   * The terminal now belongs to another window: take its tab away without ending the session (the backend owns that, and
+   * the pane's component must not disconnect it as it goes).
+   */
+  releasePane(paneId: string) {
+    const idx = this.tabs.findIndex((t) => t.panes.some((p) => p.id === paneId));
+    if (idx < 0) return;
+    const tab = this.tabs[idx];
+    releasePane(paneId);
+    delete this.paneInfo[paneId];
+    this.tabs.splice(idx, 1);
+    if (this.activeTabId === tab.id) this.activeTabId = this.tabs[Math.min(idx, this.tabs.length - 1)]?.id ?? null;
   }
 
   openAdhoc(adhoc: AdhocTarget) {

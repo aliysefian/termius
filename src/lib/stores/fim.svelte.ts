@@ -4,6 +4,7 @@
 // claims to watch while the app is closed, and a restart picks up whatever is overdue.
 import * as api from "$lib/api";
 import { fimAlert } from "$lib/fim/alerting";
+import { channelAdapter } from "$lib/fim/channels";
 import { approveCandidate, captureCandidate, discardCandidate, due, ingestScan, removePolicy, upsertPolicy } from "$lib/fim/engine";
 import { acknowledge, resolve } from "$lib/fim/events";
 import { emptyState, type FimEvent, type FimState, type HostEnvironment, type Policy } from "$lib/fim/model";
@@ -207,3 +208,6 @@ class FimStore {
 }
 
 export const fim = new FimStore();
+
+// File Integrity alerts also go to Telegram, Bale and email when those are switched on (Monitoring → Rules → channels).
+alerts.notifier.add(channelAdapter((a) => api.monitoring.notifyAlert(a), (m) => ui.notify("error", m)));

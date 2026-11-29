@@ -25,6 +25,7 @@
   import { hasControlChars } from "$lib/controlchars";
   import SnippetPicker from "./SnippetPicker.svelte";
   import TerminalPane from "./TerminalPane.svelte";
+  import { MAIN_WINDOW, terminals, whyNotDetachable, type WindowInfo } from "$lib/detach";
   import RemotePane from "./RemotePane.svelte";
   import HopChain from "./HopChain.svelte";
   import AgentControl from "./AgentControl.svelte";
@@ -41,6 +42,36 @@
   let renaming = $state<string | null>(null);
   let renameValue = $state("");
   let tabMenu = $state<{ id: string; x: number; y: number } | null>(null);
+  /** The other SSHVault windows a terminal can be moved to, asked when the tab menu opens. */
+  let otherWindows = $state<WindowInfo[]>([]);
+
+  async function moveTab(id: string, to: string | null) {
+    const t = ui.tabs.find((x) => x.id === id);
+    if (!t) return;
+    try {
+      // The terminal stays here, working, until the other window has it. If that fails it never left.
+      await terminals.move(t.panes[0].id, to, t.customTitle ?? t.title, $state.snapshot(t.panes[0]) as Pane);
+    } catch (e) {
+      ui.notify("error", errorMessage(e));
+    }
+  }
+
+  /** The tab menu's entries; a terminal that can't be moved says why instead of hiding the choice. */
+  function tabMenuItems(id: string) {
+    const t = ui.tabs.find((x) => x.id === id);
+    const pane = t?.panes[0];
+    const host = pane?.target.kind === "host" ? vaultStore.hostById.get(pane.target.hostId)?.data : undefined;
+    const why = t ? whyNotDetachable(t, host, !!pane && multiplexers.get(pane.id).native) : "That tab is gone.";
+    const move = otherWindows.map((w) => ({ label: `Move to ${w.label === MAIN_WINDOW ? "the main window" : w.title.replace(/^SSHVault — /, "") || w.label}`, run: (i: string): void => void moveTab(i, w.label), disabled: !!why, title: why ?? undefined }));
+    return [
+      { label: "Rename", run: (i: string) => { const x = ui.tabs.find((y) => y.id === i); if (x) startRename(x); }, disabled: false, title: undefined as string | undefined },
+      { label: "Duplicate", run: (i: string) => ui.duplicateTab(i), disabled: false, title: undefined },
+      { label: "Open in New Window", run: (i: string): void => void moveTab(i, null), disabled: !!why, title: why ?? "Moves this terminal to its own window. The session keeps running." },
+      ...move,
+      { label: "Close", run: (i: string): void => void ui.requestCloseTab(i), disabled: false, title: undefined },
+      { label: "Close other tabs", run: (i: string): void => void ui.requestCloseOtherTabs(i), disabled: ui.tabs.length < 2, title: undefined },
+    ];
+  }
   let dragTab = $state<string | null>(null);
   let dropIndex = $state<number | null>(null);
   let tabStrip = $state<HTMLDivElement>();
@@ -434,6 +465,7 @@
           oncontextmenu={(e) => {
             e.preventDefault();
             tabMenu = { id: t.id, x: e.clientX, y: e.clientY };
+            void terminals.windows().then((w) => (otherWindows = w)).catch(() => (otherWindows = []));
           }}
         >
           {#if dropIndex === i && dragTab && dragTab !== t.id}
@@ -652,15 +684,11 @@
     <div class="fixed z-50 w-48 rounded-md border border-line bg-panel py-1 text-sm shadow-2xl" use:keepInView={tabMenu} role="menu">
       <!-- Each action gets the tab id as an argument: `menuTab` is derived from
            `tabMenu`, so reading it after the menu closes would throw. -->
-      {#each [
-        { label: "Rename", run: (id: string) => { const t = ui.tabs.find((x) => x.id === id); if (t) startRename(t); } },
-        { label: "Duplicate", run: (id: string) => ui.duplicateTab(id) },
-        { label: "Close", run: (id: string): void => void ui.requestCloseTab(id) },
-        { label: "Close other tabs", run: (id: string): void => void ui.requestCloseOtherTabs(id), disabled: ui.tabs.length < 2 },
-      ] as item (item.label)}
+      {#each tabMenuItems(menuTab) as item (item.label)}
         <button
           class="w-full px-3 py-1.5 text-left hover:bg-panel-hover disabled:opacity-40 disabled:hover:bg-transparent"
           role="menuitem"
+          title={item.title}
           disabled={item.disabled}
           onclick={() => {
             const id = menuTab;

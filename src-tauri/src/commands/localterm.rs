@@ -31,7 +31,7 @@ pub async fn mosh_connect(
     let sink = Arc::new(PaneSink {
         app,
         pane_id: pane_id.clone(),
-        data: on_data,
+        out: Arc::new(super::terminal_windows::PaneOut::new(on_data)),
         log: state.log_slot(&pane_id),
     });
     state
@@ -74,7 +74,7 @@ pub fn local_spawn(
     let sink = Arc::new(PaneSink {
         app,
         pane_id: pane_id.clone(),
-        data: on_data,
+        out: Arc::new(super::terminal_windows::PaneOut::new(on_data)),
         log: state.log_slot(&pane_id),
     });
     // "pwsh -NoLogo" style: the first word is the program. A whole path that is a file is one program even with

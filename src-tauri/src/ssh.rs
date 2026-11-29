@@ -2878,6 +2878,94 @@ mod tests {
         assert_eq!(end, SessionStatus::Disconnected { code: Some(0), ended: true });
     }
 
+    /// Moving a terminal to another window must not touch the session: the same connection, the same shell, the command
+    /// that was running keeps running, and its output arrives at the new window in order with nothing missing or repeated.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn handing_a_running_terminal_to_another_window_keeps_the_session_and_the_command() {
+        use crate::commands::terminal_windows::PaneOut;
+        use std::sync::Mutex;
+        use tauri::ipc::{Channel, InvokeResponseBody};
+
+        struct HandoverSink(Arc<PaneOut>, std_mpsc::Sender<SessionStatus>);
+        impl TermSink for HandoverSink {
+            fn data(&self, bytes: &[u8]) {
+                self.0.send(bytes);
+            }
+            fn status(&self, status: SessionStatus) {
+                self.0.set_status(status.clone());
+                let _ = self.1.send(status);
+            }
+        }
+        fn channel() -> (Channel<InvokeResponseBody>, Arc<Mutex<Vec<u8>>>) {
+            let got = Arc::new(Mutex::new(Vec::new()));
+            let g = got.clone();
+            let ch = Channel::new(move |body| {
+                if let InvokeResponseBody::Raw(b) = body {
+                    g.lock().unwrap().extend(b);
+                }
+                Ok(())
+            });
+            (ch, got)
+        }
+        let ticks = |bytes: &Arc<Mutex<Vec<u8>>>| -> Vec<u32> {
+            let text = String::from_utf8_lossy(&bytes.lock().unwrap()).into_owned();
+            // Every "TICK-<n>" the loop printed (the echo of the typed command has "TICK-$i", which has no number).
+            text.split("TICK-").skip(1).filter_map(|f| f.chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok()).collect()
+        };
+        async fn until(what: &str, mut ok: impl FnMut() -> bool) {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while !ok() {
+                assert!(Instant::now() < deadline, "timed out waiting for {what}");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+
+        let dir = tempfile::TempDir::new().unwrap();
+        let Some(sshd) = spawn_sshd(dir.path()) else {
+            eprintln!("skipping: no usable sshd on this machine");
+            return;
+        };
+        let manager = Arc::new(SshManager::new());
+        let (old_ch, old_got) = channel();
+        let out = Arc::new(PaneOut::new(old_ch));
+        let (stx, srx) = std_mpsc::channel();
+        manager.connect("moving".into(), params(&sshd, &sshd.client_key, dir.path().join("kh")), Arc::new(HandoverSink(out.clone(), stx))).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !matches!(srx.recv_timeout(Duration::from_secs(1)), Ok(SessionStatus::Connected)) {
+            assert!(Instant::now() < deadline, "never connected");
+        }
+        manager.write("moving", b"i=0; while true; do i=$((i+1)); echo TICK-$i; sleep 0.05; done\n".to_vec()).await.unwrap();
+        until("the command to be running", || ticks(&old_got).len() >= 5).await;
+
+        // The other window takes the terminal over.
+        let (new_ch, new_got) = channel();
+        let attached = out.attach(new_ch);
+        assert!(matches!(attached.status, Some(SessionStatus::Connected)));
+        let seen_before = ticks(&old_got);
+        until("the command to keep running in the new window", || ticks(&new_got).len() >= seen_before.len() + 10).await;
+
+        // One session, one connection; the loop was never restarted, so its numbers run on without a gap or a repeat.
+        assert_eq!(manager.sessions.lock().unwrap().len(), 1);
+        assert!(manager.is_connected("moving"));
+        let after = ticks(&new_got);
+        assert_eq!(after.first(), Some(&1), "the new window has the output from the start");
+        assert!(after.windows(2).all(|w| w[1] == w[0] + 1), "no missing or repeated output: {after:?}");
+        let before = ticks(&old_got);
+        assert!(after.starts_with(&before) || before.starts_with(&after[..before.len().min(after.len())]), "the old window saw the same stream up to the switch");
+
+        // The new window types into the same shell, and resizes it.
+        manager.write("moving", b"\x03".to_vec()).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        manager.resize("moving", 100, 30).await.unwrap();
+        manager.write("moving", b"printf 'A%sB\\n' _TYPED_; stty size\n".to_vec()).await.unwrap();
+        until("the typed command's output", || String::from_utf8_lossy(&new_got.lock().unwrap()).contains("A_TYPED_B")).await;
+        until("the new size", || String::from_utf8_lossy(&new_got.lock().unwrap()).contains("30 100")).await;
+        // Nothing of this reached the old window after the switch.
+        assert!(!String::from_utf8_lossy(&old_got.lock().unwrap()).contains("A_TYPED_B"));
+
+        manager.disconnect("moving").await;
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn leaving_tmux_and_then_the_shell_is_an_ordinary_exit() {
         let dir = tempfile::TempDir::new().unwrap();

@@ -42,6 +42,7 @@
   import "$lib/stores/monitoring.svelte";
   import { startScheduler } from "$lib/stores/scheduler.svelte";
   import { fim } from "$lib/stores/fim.svelte";
+  import { terminals } from "$lib/detach";
   import RunbooksView from "$lib/components/RunbooksView.svelte";
   import KubernetesView from "$lib/components/KubernetesView.svelte";
   // Alerts run in the background whichever page is open.
@@ -152,6 +153,18 @@
     }
   }
 
+  // A terminal moved to or from another window: take it in, or let it go, without touching its session.
+  onMount(() => {
+    const off = [
+      terminals.onIncoming((i) => i.info && ui.adoptPane(i.info.pane, i.info.title)),
+      terminals.onMoved((e) => ui.releasePane(e.pane_id)),
+      terminals.onMoveFailed((e) => ui.notify("error", `The terminal could not be moved: ${e.reason}`)),
+    ];
+    // Announced before this listener existed (a detached window closed while the app was starting).
+    void terminals.incoming().then((l) => l.forEach((i) => i.info && ui.adoptPane(i.info.pane, i.info.title))).catch(() => {});
+    return () => off.forEach((p) => void p.then((f) => f()));
+  });
+
   onMount(() => {
     let closing = false;
     let trayAvailable = false;
@@ -163,6 +176,8 @@
       // was already locked (then there's nothing open worth saving over).
       if (vaultStore.unlocked) settings.saveLastSession(ui.snapshotWorkspace());
       const live = ui.liveSessions(ui.tabs);
+      // Terminals in detached windows are sessions too: closing here must not end them without saying so.
+      live.connected += await terminals.detachedCount().catch(() => 0);
       const context = { closeToTray: settings.prefs.closeToTray, trayAvailable, connected: live.connected, confirmSessions: settings.prefs.confirmCloseSessions };
       let action = closeAction(context);
       if (action === "close") return;
@@ -189,6 +204,7 @@
       await api.appWindow.exitAck().catch(() => false);
       if (vaultStore.unlocked) settings.saveLastSession(ui.snapshotWorkspace());
       const live = ui.liveSessions(ui.tabs);
+      live.connected += await terminals.detachedCount().catch(() => 0);
       if (exitAction({ connected: live.connected, confirmSessions: settings.prefs.confirmCloseSessions }) === "confirm") {
         await api.appWindow.show().catch(() => {});
         if (!(await ui.confirmClose(live, "SSHVault"))) return;

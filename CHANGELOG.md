@@ -4,6 +4,11 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## 0.66.0 - 2026-11-29
+
+- **New:** detachable terminals. Right-click an SSH terminal tab and choose **Open in New Window**, or **Move to** another SSHVault window. The session is not touched: the same connection and shell, whatever was running keeps running, and the new window is given the output so far. Closing a detached window sends its terminal back to the main window. A tab with split panes, a local shell, Telnet, serial, Mosh, or a tmux session shown natively can't be moved yet, and the menu says why.
+- **New:** File Integrity alerts now also go to Telegram, Bale and email when those channels are switched on in Monitoring.
+
 ## 0.65.0 - 2026-11-29
 
 - **New:** **File Integrity** in Monitoring. Pick a host, choose which configuration files matter (accounts, SSH, administrator access, services, scheduled tasks, web server, database, containers, or your own paths), and approve what they look like now as the baseline. Each later scan reports what differs from it: a changed, added or removed file, with the time it last matched. A change becomes an alert in the normal Alerts list, so it goes wherever your alerts already go. It cannot say who made a change, and it never reads or stores a file's content, only fingerprints and permissions, kept encrypted on this computer and never synced.

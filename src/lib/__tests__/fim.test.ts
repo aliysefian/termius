@@ -567,3 +567,37 @@ describe("alerts go through the existing list", () => {
     expect(["critical", "high", "medium", "low"].map(alertSeverity)).toEqual(["critical", "warning", "warning", "warning"]);
   });
 });
+
+import { channelAdapter } from "../fim/channels";
+import { Notifier } from "../ops/notify";
+
+describe("alerts on Telegram, Bale and email", () => {
+  const alert = (kind = "fim", severity = "critical") => ({ id: 1, at: 1, hostId: "h", host: "web-01", kind, severity, message: "File changed: /etc/passwd", quiet: false, ack: null });
+  it("sends a changed file on the switched-on channels and only that kind of alert", async () => {
+    const sent = [];
+    const n = new Notifier();
+    n.add(channelAdapter(async (a) => (sent.push(a), [{ channel: "telegram", error: null }]), () => {}));
+    await n.send(alert());
+    await n.send(alert("cpu", "warning"));
+    expect(sent).toEqual([{ target: "web-01", rule: "File Integrity", summary: "File changed: /etc/passwd", critical: true }]);
+  });
+  it("says so when a channel fails, and says nothing when none is switched on", async () => {
+    const said = [];
+    const n = new Notifier();
+    n.add(channelAdapter(async () => [{ channel: "bale", error: "chat not found" }], (m) => said.push(m)));
+    await n.send(alert("fim", "warning"));
+    expect(said[0]).toMatch(/bale: chat not found/);
+    const quiet = [];
+    const n2 = new Notifier();
+    n2.add(channelAdapter(async () => [], (m) => quiet.push(m)));
+    await n2.send(alert());
+    expect(quiet).toEqual([]);
+  });
+  it("honours quiet hours like every other alert", async () => {
+    const sent = [];
+    const n = new Notifier();
+    n.add(channelAdapter(async (a) => (sent.push(a), []), () => {}));
+    await n.send({ ...alert(), quiet: true });
+    expect(sent).toEqual([]);
+  });
+});

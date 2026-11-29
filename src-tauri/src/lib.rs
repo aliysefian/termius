@@ -17,6 +17,7 @@ pub mod certs;
 pub mod commands;
 pub mod completion;
 pub mod confighistory;
+pub mod terminals;
 pub mod fimstore;
 pub mod config;
 pub mod containers;
@@ -112,6 +113,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
+        .on_window_event(commands::terminal_windows::on_window_event)
         .setup(commands::setup)
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
@@ -221,6 +223,13 @@ pub fn run() {
             commands::confighistory::config_clear,
             commands::confighistory::config_usage,
             commands::confighistory::config_prune,
+            commands::notify_alert,
+            commands::terminal_windows::terminal_move,
+            commands::terminal_windows::terminal_incoming,
+            commands::terminal_windows::terminal_attach,
+            commands::terminal_windows::terminal_abort,
+            commands::terminal_windows::terminal_windows,
+            commands::terminal_windows::terminal_detached_count,
             commands::fim::fim_load,
             commands::fim::fim_save,
             commands::ssh_resize,

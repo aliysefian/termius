@@ -21,7 +21,7 @@ pub async fn raw_telnet(
     let sink = Arc::new(PaneSink {
         app,
         pane_id: pane_id.clone(),
-        data: on_data,
+        out: Arc::new(super::terminal_windows::PaneOut::new(on_data)),
         log: state.log_slot(&pane_id),
     });
     state.raw.telnet(pane_id, host.trim().to_string(), port, cols, rows, sink).map_err(raw_err)
@@ -38,7 +38,7 @@ pub fn raw_serial(
     let sink = Arc::new(PaneSink {
         app,
         pane_id: pane_id.clone(),
-        data: on_data,
+        out: Arc::new(super::terminal_windows::PaneOut::new(on_data)),
         log: state.log_slot(&pane_id),
     });
     state.raw.serial(pane_id, config, sink).map_err(raw_err)

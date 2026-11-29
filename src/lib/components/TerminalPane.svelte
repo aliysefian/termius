@@ -16,6 +16,7 @@
   import type { UnlistenFn } from "@tauri-apps/api/event";
   import * as api from "$lib/api";
   import { ssh, type Credentials, type SessionStatus } from "$lib/ssh";
+  import { terminals } from "$lib/detach";
   import { closePane, markLocal, markRaw, resizePane, writeToPane } from "$lib/terminalio";
   import { contextFor, hostContextFor, runSnippet } from "$lib/runsnippet";
   import { render } from "$lib/snippetvars";
@@ -799,16 +800,8 @@
     if (container && container.clientWidth > 0 && container.clientHeight > 0) fit?.fit();
   }
 
-  async function connect(credentials: Credentials | null) {
-    if (target.kind === "host" && !host) return;
-    started = true;
-    hostKeyNotices = [];
-    status = { kind: "connecting" };
-    setInfo("connecting");
-    // A new or restarted session starts with every mode off, whatever the last program left on.
-    term.write(RESET_SESSION_MODES);
-    term.clear();
-    safeFit();
+  /** What happens to every chunk of the session's output: the terminal, and the things that watch it. */
+  function makeOnData() {
     const decoder = new TextDecoder();
     const onData = (received: Uint8Array) => {
       // While tmux runs in control mode its protocol is taken out here; the terminal only gets the shell's own bytes.
@@ -821,6 +814,48 @@
       }
       if (scrolledUp) newOutputWhileScrolled = true;
     };
+    return onData;
+  }
+
+  /**
+   * The session already exists (this terminal was moved here from another window): take it over. Its output so far
+   * arrives first, then new output, in order; nothing connects and nothing restarts.
+   */
+  async function attachExisting() {
+    started = true;
+    status = { kind: "connecting" };
+    setInfo("connecting");
+    term.write(RESET_SESSION_MODES);
+    safeFit();
+    try {
+      const r = await terminals.attach(paneId, makeOnData());
+      status = r.status ?? { kind: "connected" };
+      setInfo(status.kind);
+      if (status.kind === "connected") {
+        // This window's size is not the last window's: tell the shell, which redraws what it shows. A full-screen
+        // program (vim, htop, tmux) may have scrolled out of what is kept, so it is asked to redraw by a size change.
+        const { cols, rows } = term;
+        if (r.alt_screen && rows > 2) await resizePane(pane, cols, rows - 1).catch(() => {});
+        await resizePane(pane, cols, rows).catch(() => {});
+      }
+    } catch (e) {
+      status = { kind: "error", message: errorMessage(e) };
+      setInfo("error");
+      void terminals.abort(paneId, errorMessage(e)).catch(() => {});
+    }
+  }
+
+  async function connect(credentials: Credentials | null) {
+    if (target.kind === "host" && !host) return;
+    started = true;
+    hostKeyNotices = [];
+    status = { kind: "connecting" };
+    setInfo("connecting");
+    // A new or restarted session starts with every mode off, whatever the last program left on.
+    term.write(RESET_SESSION_MODES);
+    term.clear();
+    safeFit();
+    const onData = makeOnData();
     try {
       markRaw(paneId, isRaw);
       markLocal(paneId, useMosh);
@@ -1264,7 +1299,8 @@
     });
 
     setInfo("connecting");
-    if (!needsCredentials) connect(null);
+    if (pane.attach) void attachExisting();
+    else if (!needsCredentials) connect(null);
   });
 
   let unregisterSearch: (() => void) | undefined;

@@ -53,7 +53,15 @@ export function resizePane(pane: Pane, cols: number, rows: number): Promise<void
   }
 }
 
+/** Panes whose terminal moved to another window: closing the view here must not end the session. */
+const released = new Set<string>();
+export function releasePane(paneId: string) {
+  released.add(paneId);
+}
+
 export function closePane(pane: Pane): Promise<void> {
+  // The session was handed to another window; this view is only going away.
+  if (released.delete(pane.id)) return Promise.resolve();
   const b = backend(pane);
   rawPanes.delete(pane.id);
   localPanes.delete(pane.id);

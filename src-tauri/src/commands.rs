@@ -69,6 +69,7 @@ pub mod hostmetrics;
 pub mod tmux;
 pub mod confighistory;
 pub mod fim;
+pub mod terminal_windows;
 pub mod sshconfig;
 pub use sshconfig::*;
 pub mod updates;
@@ -142,6 +143,8 @@ pub struct AppState {
     pub config_history: crate::confighistory::Store,
     /// The File Integrity page's saved policies, baselines and changes (see `fimstore`).
     pub fim: crate::fimstore::Store,
+    /// Which window each terminal belongs to, and where its output goes (see `terminal_windows`).
+    pub terminals: terminal_windows::Hub,
     /// Telnet and serial-console sessions.
     pub raw: Arc<crate::rawterm::RawManager>,
     /// Open database connections (the Databases view).
@@ -156,6 +159,8 @@ pub struct AppState {
     /// The monitoring engine: runs checks on the hosts in the Monitoring view and sends alerts. Runs only while the
     /// vault is unlocked.
     pub alerting: Arc<crate::monitoring::engine::Engine>,
+    /// Holds the per-minute limit for alerts sent on request (File Integrity), apart from the engine's own.
+    pub alert_dispatch: crate::monitoring::notify::Dispatcher,
     /// How the monitoring engine and the host metrics log in to hosts: one connection per host, shared by both.
     pub alert_host: Arc<alerting::AlertHost>,
     /// Host readings (CPU, memory, disks, network...) shared by every view, taken over `alert_host`.
@@ -798,6 +803,7 @@ pub fn vault_activity(state: State<'_, AppState>, minutes: u32) {
 /// locking and quitting have in common; neither leaves anything running behind the vault's back.
 pub async fn close_everything(state: &AppState) {
     state.ssh.disconnect_all().await;
+    state.terminals.clear();
     state.sftp.close_all().await;
     state.files.close_all().await;
     state.forwards.stop_all();
@@ -2158,7 +2164,8 @@ fn resolve_api_error(e: crate::keymanager::ResolveError) -> ApiError {
 struct PaneSink {
     app: AppHandle,
     pane_id: String,
-    data: Channel<InvokeResponseBody>,
+    /// The output goes to whichever window has the terminal, and the last of it is kept for the next (see `terminal_windows`).
+    out: Arc<terminal_windows::PaneOut>,
     log: LogSlot,
 }
 
@@ -2168,9 +2175,10 @@ impl TermSink for PaneSink {
             // A failing log (disk full, file removed) must not break the session.
             let _ = log.write(bytes);
         }
-        let _ = self.data.send(InvokeResponseBody::Raw(bytes.to_vec()));
+        self.out.send(bytes);
     }
     fn status(&self, status: SessionStatus) {
+        self.out.set_status(status.clone());
         let _ = self.app.emit(
             EVENT_SSH_STATUS,
             SshStatusEvent {
@@ -2186,6 +2194,7 @@ impl TermSink for PaneSink {
 #[tauri::command]
 pub async fn ssh_connect(
     app: AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
     pane_id: String,
     host_id: Uuid,
@@ -2206,10 +2215,11 @@ pub async fn ssh_connect(
         let paused = host.is_some_and(|h| h.agent_forward_paused);
         target.agent_gate = Some(crate::agentgate::AgentGate::new(!paused, Some(observer)));
     }
+    let out = Arc::new(terminal_windows::PaneOut::new(on_data));
     let sink = Arc::new(PaneSink {
         app,
         pane_id: pane_id.clone(),
-        data: on_data,
+        out: out.clone(),
         log: state.log_slot(&pane_id),
     });
     target.set_knock_notify(knock_terminal_notifier(&sink));
@@ -2219,16 +2229,27 @@ pub async fn ssh_connect(
         cols: cols.max(2),
         rows: rows.max(1),
     };
-    state.ssh.connect(pane_id, params, sink)?;
+    state.ssh.connect(pane_id.clone(), params, sink)?;
+    // The window that opened it owns it, and its output goes there (until it is moved).
+    state.terminals.registry.register(&pane_id, window.label(), serde_json::Value::Null);
+    state.terminals.add(&pane_id, out);
     Ok(())
+}
+
+/// Only the window that owns a terminal may type into it or resize it. Another window's request (a page that was left
+/// behind by a move, or one that guessed an id) is refused, so a keystroke can never reach the wrong terminal.
+fn owns(state: &AppState, window: &tauri::Window, pane_id: &str) -> ApiResult<()> {
+    state.terminals.registry.check(pane_id, window.label()).map_err(|e| ApiError::new("terminal_not_owner", e.to_string()))
 }
 
 #[tauri::command]
 pub async fn ssh_write(
+    window: tauri::Window,
     state: State<'_, AppState>,
     pane_id: String,
     data: Vec<u8>,
 ) -> ApiResult<()> {
+    owns(&state, &window, &pane_id)?;
     Ok(state.ssh.write(&pane_id, data).await?)
 }
 
@@ -2273,17 +2294,21 @@ pub async fn completion_lookup_local(request: crate::completion::Request) -> Api
 
 #[tauri::command]
 pub async fn ssh_resize(
+    window: tauri::Window,
     state: State<'_, AppState>,
     pane_id: String,
     cols: u32,
     rows: u32,
 ) -> ApiResult<()> {
+    owns(&state, &window, &pane_id)?;
     Ok(state.ssh.resize(&pane_id, cols.max(2), rows.max(1)).await?)
 }
 
 #[tauri::command]
-pub async fn ssh_disconnect(state: State<'_, AppState>, pane_id: String) -> ApiResult<()> {
+pub async fn ssh_disconnect(window: tauri::Window, state: State<'_, AppState>, pane_id: String) -> ApiResult<()> {
+    owns(&state, &window, &pane_id)?;
     state.ssh.disconnect(&pane_id).await;
+    state.terminals.forget(&pane_id);
     state
         .logs
         .lock()
@@ -3080,6 +3105,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         runbook_history: crate::runbookhistory::History::new(config_dir.join("runbook-history")),
         config_history: crate::confighistory::Store::new(config_dir.join("config-history")),
         fim: crate::fimstore::Store::new(config_dir.join("fim")),
+        terminals: terminal_windows::Hub::default(),
         raw: Arc::new(crate::rawterm::RawManager::new()),
         dbs: Arc::new(crate::db::DbManager::new()),
         containers: Arc::new(crate::containers::ContainerManager::new()),
@@ -3087,6 +3113,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         ops_logs: Arc::new(crate::opslogs::OpsLogManager::new(Arc::clone(&monitors))),
         monitors,
         alerting: Arc::new(crate::monitoring::engine::Engine::new()),
+        alert_dispatch: crate::monitoring::notify::Dispatcher::default(),
         alert_host: Arc::clone(&alert_host),
         hostmetrics: Arc::new(crate::hostmetrics::manager::HostMetricsManager::new(
             Arc::clone(&alert_host),
@@ -3121,6 +3148,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         idle: Default::default(),
         unlock_guard: Default::default(),
     });
+    app.state::<AppState>().terminals.set_app(app.handle().clone());
     // Lock an idle vault even when the window can't (frozen, throttled, or its timer lost). Checks every 15 seconds;
     // started with `tauri::async_runtime` because setup runs on a thread with no async runtime of its own.
     let handle = app.handle().clone();
