@@ -41,6 +41,7 @@
   // The monitoring page's data follows the vault in the background, and counts new alerts for the rail.
   import "$lib/stores/monitoring.svelte";
   import { startScheduler } from "$lib/stores/scheduler.svelte";
+  import { fim } from "$lib/stores/fim.svelte";
   import RunbooksView from "$lib/components/RunbooksView.svelte";
   import KubernetesView from "$lib/components/KubernetesView.svelte";
   // Alerts run in the background whichever page is open.
@@ -112,6 +113,8 @@
 
   // -- keyboard shortcuts (capture phase: beat xterm to the key) ---------
   onMount(() => startScheduler());
+  // File Integrity scans what is due while the app is open and unlocked (see stores/fim.svelte.ts).
+  onMount(() => fim.start());
 
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {

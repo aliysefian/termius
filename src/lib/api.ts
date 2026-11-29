@@ -698,6 +698,12 @@ export const kube = {
 };
 
 /** Detail monitoring: one SSH connection per watched host, scripts run under `sh -c`. */
+/** File Integrity's saved state (policies, baselines, events): one JSON document, encrypted on this computer. */
+export const fim = {
+  load: () => invoke<string | null>("fim_load"),
+  save: (json: string) => invoke<void>("fim_save", { json }),
+};
+
 export const monitor = {
   open: (hostId: Uuid) => invoke<Uuid>("monitor_open", { hostId }),
   /** `stdin` reaches the script's input (the password for `sudo -S`), never its command line. */

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { BellRing, HeartPulse, Plus, RefreshCw, Search, TriangleAlert } from "lucide-svelte";
   import EmptyState from "./EmptyState.svelte";
+  import FimTab from "./monitoring/fim/FimTab.svelte";
   import AlertsTab from "./monitoring/AlertsTab.svelte";
   import ChecksTab from "./monitoring/ChecksTab.svelte";
   import DetailsPanel, { type DetailTab } from "./monitoring/DetailsPanel.svelte";
@@ -17,11 +18,12 @@
   import { ui } from "$lib/stores/ui.svelte";
   import { DETAIL_MAX, DETAIL_MIN, detailWidth } from "$lib/tunnelslayout";
 
-  type Tab = "overview" | "hosts" | "checks" | "alerts" | "rules" | "history";
+  type Tab = "overview" | "hosts" | "checks" | "integrity" | "alerts" | "rules" | "history";
   const TABS: { id: Tab; label: string }[] = [
     { id: "overview", label: "Overview" },
     { id: "hosts", label: "Hosts" },
     { id: "checks", label: "Checks" },
+    { id: "integrity", label: "File Integrity" },
     { id: "alerts", label: "Alerts" },
     { id: "rules", label: "Rules" },
     { id: "history", label: "History" },
@@ -220,6 +222,8 @@
           <HostsTab />
         {:else if tab === "checks"}
           <ChecksTab rows={all} {now} onpick={(id) => pick(id, "checks")} />
+        {:else if tab === "integrity"}
+          <FimTab {now} />
         {:else if tab === "alerts"}
           <AlertsTab rows={all} {now} onpick={(id) => pick(id, "alerts")} />
         {:else if tab === "rules"}
