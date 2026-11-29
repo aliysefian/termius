@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Activity, Copy, CopyPlus, FolderSync, History, Info, Monitor, Pencil, Play, Star, TerminalSquare, Trash2 } from "lucide-svelte";
+  import { Activity, Bot, Copy, CopyPlus, FolderSync, HelpCircle, History, Info, KeyRound, Link2Off, LockKeyhole, Monitor, Pencil, Play, Star, TerminalSquare, Trash2, UserCheck } from "lucide-svelte";
   import Badge from "./Badge.svelte";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import { settings } from "$lib/stores/settings.svelte";
@@ -9,12 +9,21 @@
   import { hostDragStart } from "$lib/hostdrag.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import { vaultStore } from "$lib/stores/vault.svelte";
+  import { AUTH_LABEL, accountName, authKind, type AuthKind } from "$lib/accounts";
+  import { defaultPatches, serverGroups, ungroupPatch } from "$lib/servers";
+  import { applyPatches } from "$lib/serverops";
   import type { Host, VaultRecord } from "$lib/types";
 
-  let { host, depth, treeKey, focused }: { host: VaultRecord<Host>; depth: number; treeKey: string; focused: boolean } = $props();
+  // `account`: the row is one of a server's accounts, so it is named by its login and shows how it authenticates.
+  let { host, depth, treeKey, focused, account = false }: { host: VaultRecord<Host>; depth: number; treeKey: string; focused: boolean; account?: boolean } = $props();
+  const AUTH_ICON: Record<AuthKind, typeof KeyRound> = { password: LockKeyhole, key: KeyRound, agent: Bot, ask: HelpCircle };
   const d = $derived(host.data!);
   const identityId = $derived(vaultStore.effectiveIdentity(d));
   const identity = $derived(identityId ? vaultStore.identityById.get(identityId)?.data : undefined);
+  const kind = $derived(authKind(identity));
+  const AuthIcon = $derived(AUTH_ICON[kind]);
+  const isDefault = $derived(!!d.server?.default);
+  const serverOf = $derived(d.server ? serverGroups(vaultStore.hosts).get(d.server.id) : undefined);
   const jump = $derived(d.jump_host_id ? vaultStore.hostById.get(d.jump_host_id)?.data : undefined);
   const env = $derived(envInfo(d.environment));
   const health = $derived(vaultStore.health[host.id]);
@@ -120,8 +129,13 @@
   <!-- The host's colour tag is an edge bar; the dot is an open session, else what the last reachability probe saw. -->
   {#if d.color}<span class="absolute inset-y-1 left-0 w-0.5 rounded-full" style:background={d.color} aria-hidden="true"></span>{/if}
   <span class="ml-3 h-2.5 w-2.5 shrink-0 rounded-full {dot}" title={dotTitle} aria-hidden="true"></span>
-  <Monitor size={16} class="shrink-0 text-fg-muted" aria-hidden="true" />
-  <span class="min-w-0 flex-1 truncate text-[13px] leading-5 {session === 'connected' || current ? 'font-medium text-fg' : ''}">{d.label}</span>
+  {#if account}
+    <span class="shrink-0 text-fg-muted" title={AUTH_LABEL[kind]}><AuthIcon size={15} aria-hidden="true" /><span class="sr-only">{AUTH_LABEL[kind]}</span></span>
+  {:else}
+    <Monitor size={16} class="shrink-0 text-fg-muted" aria-hidden="true" />
+  {/if}
+  <span class="min-w-0 flex-1 truncate text-[13px] leading-5 {session === 'connected' || current ? 'font-medium text-fg' : ''}">{account ? accountName(d, identity) : d.label}</span>
+  {#if account && isDefault}<span class="shrink-0"><Badge tone="accent">Default</Badge></span>{/if}
   <!-- The address is secondary: it shows for the host you are on, and in the tooltip for the rest. -->
   {#if current}<span class="hidden min-w-0 shrink truncate font-mono text-[11px] text-fg-muted @min-[18rem]:inline">{address}</span>{/if}
   {#if env.value}
@@ -180,6 +194,12 @@
     <button class="icon-btn h-6 w-6 @max-[22rem]:hidden" title="Duplicate" onclick={duplicate}>
       <Copy size={12} />
     </button>
+    {#if account && serverOf}
+      {#if !isDefault}
+        <button class="icon-btn h-6 w-6 @max-[22rem]:hidden" title="Make this the account Connect uses" aria-label="Make default account" onclick={(e) => { e.stopPropagation(); void applyPatches(defaultPatches(serverOf, host.id)); }}><UserCheck size={12} /></button>
+      {/if}
+      <button class="icon-btn h-6 w-6 @max-[22rem]:hidden" title="Remove from the server (the connection is kept)" aria-label="Remove from server" onclick={(e) => { e.stopPropagation(); void applyPatches(ungroupPatch(host)); }}><Link2Off size={12} /></button>
+    {/if}
     <button class="icon-btn h-6 w-6" title="Edit" onclick={(e) => { e.stopPropagation(); ui.modal = { kind: "host", id: host.id }; }}>
       <Pencil size={12} />
     </button>

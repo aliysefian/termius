@@ -120,6 +120,7 @@ export type Modal =
   | { kind: "terminal-search" }
   | { kind: "serial" }
   | { kind: "bulk-edit" }
+  | { kind: "server-group"; ids?: Uuid[]; serverId?: Uuid }
   | { kind: "host-details"; id: Uuid }
   | { kind: "host-monitor"; id: Uuid }
   | { kind: "host-metrics"; id: Uuid }

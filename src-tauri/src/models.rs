@@ -284,6 +284,9 @@ impl Host {
         check_line_text("The name", &self.label)?;
         check_line_text("The group", &self.group)?;
         check_line_text("The address", &self.hostname)?;
+        if let Some(server) = &self.server {
+            check_line_text("The server name", &server.name)?;
+        }
         if self.hostname.trim().chars().any(char::is_whitespace) {
             return Err("The address can't contain spaces".into());
         }
@@ -443,6 +446,24 @@ pub struct Host {
     /// Free-form key/value metadata, e.g. owner, ticket, cost centre.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub custom: std::collections::BTreeMap<String, String>,
+    /// The machine this connection belongs to, when the person has grouped several saved connections (different
+    /// accounts, ports or logins) under one server. Purely presentation: the host keeps its own id, address, port,
+    /// login, jump host and proxy, and connecting never reads this. Absent for every host that was never grouped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<ServerLink>,
+}
+
+/// A host's membership of a named server (see [`Host::server`]). Members share `id`; nothing is stored anywhere else.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerLink {
+    /// Shared by every connection of the server. Chosen when the first connection is grouped; it names no secret.
+    pub id: Uuid,
+    /// The server's display name, kept the same on every member.
+    #[serde(default)]
+    pub name: String,
+    /// This connection is the one a plain Connect uses. At most one member is meant to have it set.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub default: bool,
 }
 
 /// An entry in the Key Manager.
@@ -1149,4 +1170,47 @@ mod tests {
         assert!(redact_record(crate::vault::Collection::NotifyChannels, serde_json::json!({"telegram": 5})).is_none());
     }
 
+    /// Grouping connections under a server adds one optional field and changes nothing else about a saved host.
+    #[test]
+    fn a_host_saved_before_servers_existed_loads_and_saves_unchanged() {
+        let old = serde_json::json!({
+            "label": "ranovarte.net (Ali)", "hostname": "ranovarte.net", "port": 2222,
+            "identity_id": "11111111-1111-1111-1111-111111111111", "group": "Prod", "tags": ["web"],
+            "jump_host_id": "22222222-2222-2222-2222-222222222222", "forward_agent": true, "notes": "n",
+        });
+        let h: Host = serde_json::from_value(old.clone()).unwrap();
+        assert!(h.server.is_none());
+        assert_eq!((h.port, h.group.as_str(), h.forward_agent), (2222, "Prod", true));
+        assert!(h.identity_id.is_some() && h.jump_host_id.is_some());
+        // Saved again, a host that was never grouped writes no `server` key: the stored record keeps its old shape.
+        let back = serde_json::to_value(&h).unwrap();
+        assert!(back.get("server").is_none());
+        for (k, v) in old.as_object().unwrap() {
+            assert_eq!(back.get(k), Some(v), "{k}");
+        }
+    }
+
+    #[test]
+    fn a_server_link_round_trips_and_leaves_the_connection_alone() {
+        let id = Uuid::new_v4();
+        let base = Host { label: "ranovarte.net (arash)".into(), hostname: "ranovarte.net".into(), port: 22, identity_id: Some(Uuid::new_v4()), ..Default::default() };
+        let linked = Host { server: Some(ServerLink { id, name: "ranovarte.net".into(), default: false }), ..base.clone() };
+        let json = serde_json::to_value(&linked).unwrap();
+        // A plain member does not write `default`.
+        assert_eq!(json["server"], serde_json::json!({ "id": id.to_string(), "name": "ranovarte.net" }));
+        let back: Host = serde_json::from_value(json).unwrap();
+        assert_eq!(back, linked);
+        // Everything that decides how it connects is exactly what it was.
+        let unlinked = Host { server: None, ..back };
+        assert_eq!(unlinked, base);
+        let dflt: Host = serde_json::from_value(serde_json::json!({ "label": "a", "hostname": "h", "server": { "id": id, "name": "s", "default": true } })).unwrap();
+        assert!(dflt.server.unwrap().default);
+    }
+
+    #[test]
+    fn a_server_name_cannot_break_a_line() {
+        let h = |name: &str| Host { label: "a".into(), hostname: "h".into(), server: Some(ServerLink { id: Uuid::new_v4(), name: name.into(), default: false }), ..Default::default() };
+        assert!(h("web 1").check_text().is_ok());
+        assert!(h("web\nHost *").check_text().is_err());
+    }
 }

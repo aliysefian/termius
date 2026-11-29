@@ -1123,3 +1123,37 @@ fn symlinks_in_the_folder_are_never_followed() {
     assert!(listing.records.is_empty());
     assert_eq!(listing.skipped.len(), 2, "both links reported, neither read");
 }
+
+// ---------------------------------------------------------------------------
+// Grouping hosts under a server touches nothing about a stored host but the one optional field.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn grouping_a_stored_host_under_a_server_keeps_its_id_login_and_connection_settings() {
+    use crate::models::{Host as Real, Identity, AuthMethod, ServerLink};
+    let (_d, v) = new_vault();
+    let ident = v
+        .insert(Collection::Identities, &Identity { label: "ali".into(), username: "ali".into(), auth: AuthMethod::Password { password: "s3cret".into() }, notes: String::new(), for_host: None, totp: None })
+        .unwrap();
+    let base = Real { label: "ranovarte.net (Ali)".into(), hostname: "ranovarte.net".into(), port: 2222, identity_id: Some(ident.id), group: "Prod".into(), forward_agent: true, ..Default::default() };
+    let saved = v.insert(Collection::Hosts, &base).unwrap();
+    let server = Uuid::new_v4();
+    // Group it: the same record id, written again from revision 1.
+    let grouped = Real { server: Some(ServerLink { id: server, name: "ranovarte.net".into(), default: true }), ..base.clone() };
+    let updated = v.put(Collection::Hosts, saved.id, &grouped, Base::Rev(saved.rev)).unwrap();
+    assert_eq!(updated.id, saved.id);
+    let root = v.root().to_path_buf();
+    drop(v);
+    // Reopened (a restart): the grouping survived, and the host and its credential are exactly as they were.
+    let v = Vault::open(&root, Unlock::Password(b"hunter2"), DeviceInfo::new("PC-A")).unwrap();
+    let back = v.get::<Real>(Collection::Hosts, saved.id).unwrap();
+    assert_eq!(back.data.as_ref().unwrap(), &grouped);
+    assert_eq!(back.data.as_ref().unwrap().identity_id, Some(ident.id));
+    let cred = v.get::<Identity>(Collection::Identities, ident.id).unwrap();
+    assert!(matches!(&cred.data.as_ref().unwrap().auth, AuthMethod::Password { password } if password == "s3cret"));
+    assert_eq!(cred.rev, ident.rev, "the credential record was not rewritten");
+    // Ungrouped again: the host is the one that was first saved.
+    let free = Real { server: None, ..grouped };
+    v.put(Collection::Hosts, saved.id, &free, Base::Rev(back.rev)).unwrap();
+    assert_eq!(v.get::<Real>(Collection::Hosts, saved.id).unwrap().data.unwrap(), base);
+}

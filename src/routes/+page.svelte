@@ -64,6 +64,7 @@
   import ShortcutsDialog from "$lib/components/ShortcutsDialog.svelte";
   import ConfigHistoryDrawer from "$lib/components/ConfigHistoryDrawer.svelte";
   import BulkEditForm from "$lib/components/BulkEditForm.svelte";
+  import ServerDialog from "$lib/components/ServerDialog.svelte";
   import SerialDialog from "$lib/components/SerialDialog.svelte";
   import HostDetails from "$lib/components/HostDetails.svelte";
   import SettingsPanel from "$lib/components/SettingsPanel.svelte";
@@ -460,6 +461,10 @@
     <SerialDialog />
   {:else if ui.modal?.kind === "bulk-edit"}
     <BulkEditForm />
+  {:else if ui.modal?.kind === "server-group"}
+    {#key `${ui.modal.serverId ?? ""}:${(ui.modal.ids ?? []).join(",")}`}
+      <ServerDialog />
+    {/key}
   {:else if ui.modal?.kind === "host-details"}
     {#key ui.modal.id}
       <HostDetails id={ui.modal.id} />

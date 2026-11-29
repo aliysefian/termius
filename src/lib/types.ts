@@ -78,8 +78,20 @@ export interface TerminalProfile {
   scrollback?: number;
 }
 
+/** A host's membership of a named server: several saved connections (accounts, ports, logins) to one machine. */
+export interface ServerLink {
+  /** Shared by every connection of the server. */
+  id: Uuid;
+  /** The server's display name, kept the same on every member. */
+  name: string;
+  /** A plain Connect uses this connection. */
+  default?: boolean;
+}
+
 export interface Host {
   label: string;
+  /** Set when the person grouped this connection under a server. Presentation only: connecting never reads it. */
+  server?: ServerLink;
   hostname: string;
   port: number;
   identity_id?: Uuid;

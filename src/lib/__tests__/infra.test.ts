@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Inventory, NO_FILTERS, ageText, countText, freshnessOf, search, statusLine, summarize, FRESH_MS, LIVE_MS } from "../infra/inventory";
 import { containerKey, engineKey, hostKey, portKey, tmuxKey, unitKey, plain } from "../infra/model";
 import { containerStatus, dockerSnapshot, hostsSnapshot, systemdSnapshot, tmuxSnapshot, tmuxUnsupported, unitStatus, type HostInput } from "../infra/providers";
-import { buildRows, groupKey } from "../infra/tree";
+import { buildRows, groupKey, serverClosedKey } from "../infra/tree";
 import { neighborhood, parentsOf } from "../infra/graph";
 import { actionsFor } from "../infra/actions";
 import { runBounded, SingleFlight } from "../infra/coordinator";
@@ -218,6 +218,24 @@ describe("the tree", () => {
   it("groups what is under a host, engine before its containers (and counts containers only)", () => {
     const r = rows([hostKey("h1"), groupKey("h1", "docker"), groupKey("h1", "systemd")]);
     expect(r.map((x) => `${x.depth}:${x.label}`)).toEqual(["0:alpha", "1:Docker", "2:Docker", "3:backend-api", "3:redis", "1:systemd", "2:nginx.service", "1:Tmux", "0:beta"]);
+  });
+  it("draws connections the person grouped under one server row, each still its own host", () => {
+    const serverOf = (id: string) => (id === "h1" || id === "h2" ? { id: "srv", name: "the server" } : undefined);
+    const build = (expanded: string[]) => buildRows({ inv, views: inv.resources(100), filters: NO_FILTERS, envOf, expanded: new Set(expanded), now: 100, serverOf });
+    // Open by default: the accounts are there without a click, one level in, and nothing was read to draw them.
+    expect(build([]).map((r) => `${r.depth}:${r.kind}:${r.label}`)).toEqual(["0:group:the server", "1:host:alpha", "1:host:beta"]);
+    expect(build([]).find((r) => r.kind === "group")?.text).toBe("2 accounts");
+    // Closing it hides the accounts; the hosts and their resources are unchanged.
+    expect(build([serverClosedKey("srv")]).map((r) => r.label)).toEqual(["the server"]);
+    // What is under an account sits one level deeper, and is still keyed by its own host.
+    const open = build([hostKey("h1"), groupKey("h1", "docker")]);
+    expect(open.map((x) => `${x.depth}:${x.label}`).slice(0, 5)).toEqual(["0:the server", "1:alpha", "2:Docker", "3:Docker", "4:backend-api"]);
+    expect(open.filter((x) => x.kind === "resource").every((x) => x.hostId === "h1")).toBe(true);
+  });
+  it("shows a server with a single host as that host, and groups nothing that was not grouped", () => {
+    const one = buildRows({ inv, views: inv.resources(100), filters: NO_FILTERS, envOf, expanded: new Set(), now: 100, serverOf: (id) => (id === "h1" ? { id: "s", name: "S" } : undefined) });
+    expect(one.map((r) => [r.kind, r.label])).toEqual([["host", "alpha"], ["host", "beta"]]);
+    expect(rows([]).every((r) => r.kind === "host")).toBe(true);
   });
   it("counts a Docker group's containers, not its engine", () => {
     const r = rows([hostKey("h1")]);

@@ -6,8 +6,9 @@ import * as api from "$lib/api";
 import { Inventory, NO_FILTERS, search, summarize, type Filters, type ResourceView } from "$lib/infra/inventory";
 import { hostKey, scopeKeyOf, type ResourceType } from "$lib/infra/model";
 import { dockerSnapshot, hostsSnapshot, systemdSnapshot, tmuxSnapshot, tmuxUnsupported, type HostInput } from "$lib/infra/providers";
-import { buildRows, groupKey, type Row } from "$lib/infra/tree";
+import { buildRows, groupKey, serverClosedKey, type Row } from "$lib/infra/tree";
 import { neighborhood, parentsOf } from "$lib/infra/graph";
+import { serverGroups } from "$lib/servers";
 import { actionsFor, type ActionId } from "$lib/infra/actions";
 import { runBounded, SingleFlight } from "$lib/infra/coordinator";
 import { parseUnits, LIST_SCRIPT } from "$lib/ops/services";
@@ -88,7 +89,13 @@ class InfraStore {
   });
   rows = $derived.by<Row[]>(() => {
     void this.version;
-    return buildRows({ inv: this.#inv, views: this.views, filters: this.filters, envOf: (h) => this.envOf(h), expanded: this.expanded, now: this.now });
+    const servers = serverGroups(vaultStore.hosts);
+    const serverOf = (hostId: string) => {
+      const id = vaultStore.hostById.get(hostId)?.data?.server?.id;
+      const g = id ? servers.get(id) : undefined;
+      return g ? { id: g.id, name: g.name } : undefined;
+    };
+    return buildRows({ inv: this.#inv, views: this.views, filters: this.filters, envOf: (h) => this.envOf(h), expanded: this.expanded, now: this.now, serverOf });
   });
   results = $derived.by(() => (this.filters.query.trim() ? search(this.views, this.filters, (h) => this.envOf(h)) : []));
   graph = $derived.by(() => {
@@ -355,6 +362,9 @@ class InfraStore {
     const r = this.byId.get(id);
     if (!r?.hostId) return;
     const next = new Set(this.expanded);
+    // A server the resource's host is grouped under must be open for the host to be seen.
+    const server = vaultStore.hostById.get(r.hostId)?.data?.server;
+    if (server) next.delete(serverClosedKey(server.id));
     next.add(hostKey(r.hostId));
     next.add(groupKey(r.hostId, r.source === "docker" ? "docker" : r.source === "systemd" ? "systemd" : "tmux"));
     this.expanded = next;

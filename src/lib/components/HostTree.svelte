@@ -10,6 +10,7 @@
   import { ENVIRONMENTS } from "$lib/types";
   import { acceptsHost, dropHostInto } from "$lib/hostdrag.svelte";
   import HostTreeNode from "./HostTreeNode.svelte";
+  import ServerRow from "./ServerRow.svelte";
   import GroupRow from "./GroupRow.svelte";
   import { offsets, windowOf } from "$lib/virtuallist";
   import { tick } from "svelte";
@@ -40,7 +41,7 @@
   ].filter(Boolean));
   const byLastUsed = (a: (typeof filtered)[number], b: (typeof filtered)[number]) =>
     (settings.usage[b.id]?.last ?? 0) - (settings.usage[a.id]?.last ?? 0) || (a.data?.label ?? "").localeCompare(b.data?.label ?? "");
-  const tree = $derived(buildTree(filtered, sortBy === "lastused" ? byLastUsed : sortBy));
+  const tree = $derived(buildTree(filtered, sortBy === "lastused" ? byLastUsed : sortBy, vaultStore.hosts));
   const paths = $derived(groupPaths(tree));
   const anyExpanded = $derived(paths.some((p) => !ui.collapsedGroups.has(p)));
   let rootDrop = $state(false);
@@ -310,6 +311,7 @@
     <div class="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-md border border-accent/40 bg-accent/10 px-2 py-1.5 text-xs">
       <span class="flex-1">{ui.selectedHosts.size} selected</span>
       <button class="btn-primary py-0.5 text-xs" onclick={() => (ui.modal = { kind: "bulk-edit" })}>Edit…</button>
+      {#if ui.selectedHosts.size >= 2}<button class="btn-ghost py-0.5 text-xs" title="Show the selected connections together under one server" onclick={() => (ui.modal = { kind: "server-group", ids: [...ui.selectedHosts] })}>Group as server…</button>{/if}
       <button
         class="btn-ghost py-0.5 text-xs"
         onclick={() => {
@@ -397,10 +399,11 @@
             {#each shownRows as row (row.key)}
               {#if row.kind === "group"}
                 {@const g = groupMap.get(row.path)}
-                {#if g}<GroupRow node={g} depth={row.depth} collapsed={folded.has(row.path)} focused={row.key === effectiveFocusedKey} />{/if}
+                {#if g?.server}<ServerRow node={g} depth={row.depth} collapsed={folded.has(row.path)} focused={row.key === effectiveFocusedKey} />
+                {:else if g}<GroupRow node={g} depth={row.depth} collapsed={folded.has(row.path)} focused={row.key === effectiveFocusedKey} />{/if}
               {:else}
                 {@const h = vaultStore.hostById.get(row.id)}
-                {#if h}<HostRow host={h} depth={row.depth} treeKey={row.key} focused={row.key === effectiveFocusedKey} />{/if}
+                {#if h}<HostRow host={h} depth={row.depth} account={!!row.parentKey?.startsWith("g:srv:")} treeKey={row.key} focused={row.key === effectiveFocusedKey} />{/if}
               {/if}
             {/each}
           </div>
