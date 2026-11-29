@@ -1,0 +1,46 @@
+---
+title: "Infrastructure Explorer"
+description: "Explore hosts, server accounts, containers, services and tmux sessions together, and investigate Linux processes and ports."
+section: "Work"
+order: 6
+---
+
+The **Infra** view brings together resources that normally live on separate pages: saved hosts, grouped server accounts, containers, systemd services and tmux sessions. It uses the SSH connections and data SSHVault already has; there is no agent to install.
+
+## Explore the inventory
+
+The workspace has three parts:
+
+- A tree of hosts and discovered resources on the left.
+- A relationship graph in the centre.
+- An inspector on the right with details and actions that open the owning view.
+
+Open or refresh a host to discover its resources. SSHVault does not scan every host in the vault at startup. The discovery status shows which providers succeeded, failed or have not run, and **Retry** reads failed providers again.
+
+Relationships are shown only when SSHVault can verify them from the data it read. A missing line does not prove that two resources are unrelated. Freshness and status are separate: old data remains visible with its age instead of being replaced with invented current values.
+
+## Servers and accounts
+
+A server can contain several saved SSH connections to one machine: for example `deploy`, `admin` and `readonly`, each with its own login, port, jump host and proxy. In **Hosts**, select two or more connections and choose **Group as server…**.
+
+Choose a default account if **Connect** should open one immediately. Without a default, SSHVault asks which account to use. **Manage connections** renames the server, changes the default, adds or removes accounts, or ungroups them. Grouping does not merge or delete the original host records.
+
+The Infrastructure Explorer shows those connections beneath one server row, so several accounts do not look like several physical machines.
+
+## Why is this running?
+
+In a Linux host's process or listening-port table, choose the magnifying-glass action to investigate:
+
+- A process: its parent chain and the systemd unit it belongs to, when one can be identified.
+- A port: every process listening on that port, then the same parent and service information.
+
+The investigation is read-only and runs over SSH with the connected user's permissions. Missing process details are reported as unavailable; SSHVault does not use `sudo`, install a collector or guess ownership.
+
+## Limits
+
+- Discovery is a current inventory, not a long-term configuration database.
+- Only relationships supported by data already read from the host are drawn.
+- Process and port investigation targets Linux hosts and can see only what the SSH account may read.
+- Opening an item hands it to Containers, Ops, Tmux or the relevant host view for detailed actions.
+
+See [Hosts](/docs/hosts) for saved connections and account grouping, and [Monitoring](/docs/monitoring) for health checks and alerts.

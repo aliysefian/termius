@@ -43,6 +43,12 @@ Saved passwords, private keys and passphrases stay hidden until you confirm your
 
 In the tree, double-click a host to open it in a new terminal tab, hover to duplicate, edit or delete, and drag a host onto a group to move it. The tree is fully keyboard-driven: arrows move, Left and Right collapse or expand a group, **F2** edits and **Delete** removes after confirming.
 
+## Servers and multiple accounts
+
+When several saved connections reach the same machine with different accounts, ports or routes, select two or more and choose **Group as server…**. They appear beneath one server row while every connection keeps its own login, credential, jump host and proxy.
+
+Mark one account as the default so **Connect** uses it immediately, or leave the default empty to choose each time. **Manage connections** renames the server, changes the default, adds or removes accounts, and can ungroup everything. Grouping never merges or deletes the underlying hosts. The [Infrastructure Explorer](/docs/infrastructure) also treats the grouped accounts as one server.
+
 ## Run after connecting
 
 A host's startup command, such as `sudo -i` or `tmux attach -t main`, is typed for you once the shell is ready. Snippet variables like `{{user}}` work there too (see [Snippets](/docs/snippets)).

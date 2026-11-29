@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { B } from "./helpers";
+
+const appPackage = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+const releaseVersion = (process.env.VITE_RELEASE_VERSION || appPackage.version).replace(/^v/, "");
 
 const PAGES: [string, RegExp][] = [
   ["/", /terminals/i],
@@ -7,6 +11,8 @@ const PAGES: [string, RegExp][] = [
   ["/tutorials", /Learn by watching/],
   ["/docs", /SSHVault docs/],
   ["/docs/getting-started", /Getting started/],
+  ["/docs/infrastructure", /Infrastructure Explorer/],
+  ["/docs/monitoring", /Monitoring and file integrity/],
   ["/downloads", /Download SSHVault/],
   ["/faq", /Questions, answered/],
 ];
@@ -77,7 +83,10 @@ test.describe("navigation", () => {
     await expect(page.locator('a[href*="/releases/download/"]')).toHaveCount(6);
     const hrefs = await page.locator('a[href*="/releases/download/"]').evaluateAll((a) => a.map((x) => (x as HTMLAnchorElement).href));
     expect(hrefs).toHaveLength(6);
-    for (const h of hrefs) expect(h).toMatch(/^https:\/\/github\.com\/aliysefian\/termius\/releases\/download\/v\d+\.\d+\.\d+\/SSHVault[_-]/);
+    for (const h of hrefs) {
+      expect(h).toMatch(/^https:\/\/github\.com\/aliysefian\/termius\/releases\/download\/v\d+\.\d+\.\d+\/SSHVault[_-]/);
+      expect(h).toContain(releaseVersion);
+    }
   });
 
   test("every internal link on the main pages resolves to a real page", async ({ page }) => {

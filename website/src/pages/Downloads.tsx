@@ -2,7 +2,7 @@ import { Apple, Download, Monitor, Terminal as TerminalIcon } from "lucide-react
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { LATEST_URL, platforms, RELEASES_URL, VERIFIED_VERSION } from "@/data/releases";
+import { LATEST_URL, platforms, RELEASES_URL, RELEASE_VERSION } from "@/data/releases";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { Link } from "react-router-dom";
 
@@ -29,7 +29,7 @@ export default function Downloads() {
           </Button>
         </div>
         <p className="mt-4 text-sm text-muted">
-          The direct links below point at <strong className="text-fg">v{VERIFIED_VERSION}</strong>, the release whose assets were checked when this page was last updated. A newer release may exist.
+          The direct links below point at <strong className="text-fg">v{RELEASE_VERSION}</strong>, the app version selected when this site was built. The GitHub button above always resolves to the newest published release.
         </p>
       </header>
 

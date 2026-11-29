@@ -1,4 +1,6 @@
 import { Fragment } from "react";
+import { ArrowRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import { FeatureDemoCard } from "@/components/FeatureDemoCard";
 import { Reveal } from "@/components/Reveal";
 import { Badge } from "@/components/ui/badge";
@@ -69,6 +71,11 @@ export default function Features() {
                 <h3 className="mt-3 font-semibold">{f.name}</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted">{f.text}</p>
                 {f.note && <p className="mt-2 text-[13px] text-warning">{f.note}</p>}
+                {f.docs && (
+                  <Link className="mt-4 inline-flex items-center gap-1 text-sm text-accent hover:underline" to={`/docs/${f.docs.slug}`}>
+                    {f.docs.label} <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                )}
               </Card>
             </Reveal>
           ))}

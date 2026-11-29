@@ -9,13 +9,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { demoFeatures } from "@/data/features";
-import { LATEST_URL, REPO_URL, VERIFIED_VERSION } from "@/data/releases";
+import { LATEST_URL, RELEASE_VERSION, REPO_URL } from "@/data/releases";
 import { usePageMeta } from "@/hooks/usePageMeta";
 
 const HIGHLIGHTS = [
   { icon: Lock, title: "A vault you sync yourself", text: "Hosts, keys and passwords are encrypted on your computer and synced through a folder you already use. No account, no server.", to: "/docs/vault-and-sync" },
   { icon: Terminal, title: "Terminals that stay connected", text: "Tabs, up to six split panes, search, session recording and themes. Tabs keep running in the background.", to: "/features#terminal" },
-  { icon: Workflow, title: "Built for real fleets", text: "Groups with shared credentials and bastions, production guard rails, and one command on many hosts at once.", to: "/features#snippets" },
+  { icon: Workflow, title: "Built for real fleets", text: "Group accounts by server, explore infrastructure relationships, monitor health and investigate processes without installing an agent.", to: "/docs/infrastructure" },
   { icon: KeyRound, title: "Serious about keys", text: "A Key Manager and a built-in SSH agent so git and ssh use vault keys, with nothing written to disk.", to: "/features#keys" },
 ];
 
@@ -31,7 +31,7 @@ export default function Home() {
           <Reveal>
             <a href={`${REPO_URL}/releases`} className="inline-flex" rel="noopener">
               <Badge variant="accent" className="gap-2 py-1 pl-1 pr-3 hover:bg-accent/20">
-                <span className="rounded-full bg-accent-solid px-2 py-0.5 text-[11px] font-semibold text-on-accent">v{VERIFIED_VERSION}</span>
+                <span className="rounded-full bg-accent-solid px-2 py-0.5 text-[11px] font-semibold text-on-accent">v{RELEASE_VERSION}</span>
                 Open source · MIT · Linux, Windows, macOS
               </Badge>
             </a>

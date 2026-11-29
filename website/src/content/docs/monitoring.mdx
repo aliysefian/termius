@@ -1,0 +1,54 @@
+---
+title: "Monitoring and file integrity"
+description: "Watch host health, ports, web checks and network traffic, send alerts, and detect configuration-file changes."
+section: "Work"
+order: 7
+---
+
+**Monitoring** watches hosts while SSHVault is running and the vault is unlocked. It is agentless: network checks run from this computer, and CPU, memory, disk and interface counters are read over SSH when a saved host is attached.
+
+## Hosts and checks
+
+A monitored target can use one or more checks:
+
+| Check | What it measures |
+|---|---|
+| Ping | Reachability, packet loss and latency from this computer |
+| TCP port | Whether a service accepts a connection; no application data is sent |
+| Web page | Status code, response time, required text and HTTPS certificate lifetime |
+| Resources | CPU, memory and disk over a trusted saved SSH host |
+| Network | RX and TX speed, totals, packets, errors and drops per Linux interface |
+
+Rules turn readings into OK, warning or critical states after a configurable number of matching checks. Recovery is immediate. A state change sends one notification rather than repeating on every poll.
+
+The Overview lists every target. Open one for charts, checks, alert history and an **Open SSH Terminal** action. Port scanning runs only when you request it, is limited to the target and ports you enter, and should be used only on systems you are allowed to scan.
+
+## Notification channels
+
+Under **Settings → Integrations → Notification channels**, alerts can go to:
+
+- Telegram or Bale with a bot token and chat ID, optionally through a saved SOCKS5 or HTTP proxy.
+- Email through SMTP with TLS or STARTTLS. An unencrypted connection with a password is allowed only to this computer.
+
+Secrets are stored in the encrypted vault and are not returned to the interface after saving. A message contains the host name, rule and reading; the address is included only when you enable that option. Each channel has a test action and a rate limit.
+
+## File integrity
+
+The **File Integrity** tab watches important configuration files on a saved host. Choose a template such as accounts, SSH, administrator access, services, scheduled tasks, web server, database or containers, and add custom paths when needed.
+
+The first approved scan becomes the baseline. Later scans report:
+
+- A file whose fingerprint or permissions changed.
+- A file added to the watched set.
+- A watched file that was removed.
+- When the file last matched the approved baseline.
+
+SSHVault stores fingerprints, permissions and baseline metadata encrypted on this computer. It does not read into the interface or store file contents, and the baseline is not synced. A confirmed change becomes a normal alert and can use the enabled Telegram, Bale and email channels.
+
+File integrity can say that a file changed, not who changed it or whether the new content is malicious. Review the host and approve a new baseline only after confirming the change is expected.
+
+## Runtime and privacy limits
+
+Monitoring is not an always-on service. Locking the vault stops checks and clears in-memory readings. Closing to the system tray can keep it running; fully quitting the app stops it. Two unlocked computers sharing the same vault each run their own checks and can both send alerts.
+
+Longer chart history is optional and remains on this computer. See [Security](/docs/security) for the vault and local-data model, and [Infrastructure Explorer](/docs/infrastructure) for live resource discovery.

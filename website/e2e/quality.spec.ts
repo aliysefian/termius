@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { B } from "./helpers";
 
-const PAGES = ["/", "/features", "/tutorials", "/tutorials/sftp-file-transfer", "/docs", "/docs/security", "/downloads", "/faq"];
+const PAGES = ["/", "/features", "/tutorials", "/tutorials/sftp-file-transfer", "/docs", "/docs/security", "/docs/infrastructure", "/docs/monitoring", "/downloads", "/faq"];
 
 test.describe("accessibility (axe, WCAG 2.2 AA)", () => {
   for (const theme of ["dark", "light"] as const) {
@@ -27,7 +27,7 @@ test.describe("responsive layout", () => {
     [1920, 1080],
   ] as const;
   for (const [w, h] of sizes) {
-    for (const path of ["/", "/features", "/tutorials/terminal-workflow", "/docs/hosts", "/downloads", "/faq"]) {
+    for (const path of ["/", "/features", "/tutorials/terminal-workflow", "/docs/hosts", "/docs/monitoring", "/downloads", "/faq"]) {
       test(`${path} has no horizontal overflow at ${w}px`, async ({ page }) => {
         await page.setViewportSize({ width: w, height: h });
         await page.goto(`${B}${path}`);

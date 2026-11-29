@@ -65,8 +65,9 @@ table of contents automatically; `<Callout type="note|warning|tip">` is availabl
 
 ## Releases and downloads
 
-`src/data/releases.ts` lists the installers of the release it was checked against (v0.62.0). After publishing a release, update `VERIFIED_VERSION`
-and the file names to match the assets on the release page; the "Latest release" button always works without edits.
+`src/data/releases.ts` builds installer links from the desktop app version in the root `package.json`. A GitHub `release.published` event overrides
+that value with the published tag, validates the website and deploys it, so download links move with releases without a follow-up commit. The
+"Latest release" button always resolves through GitHub.
 
 ## Deploy (GitHub Pages)
 
@@ -92,4 +93,4 @@ npm run export:videos -- --all --scale 2
 - The simulation is a hand-built replica, not a recording; it can drift from the real UI and says so on every player.
 - On phone widths the 1100 px window scales to about a third, so text inside it is small; the written steps carry the content.
 - If the cursor's previous target element has disappeared when you seek straight into a move, it starts from the default start position for that move.
-- `releases.ts` is static and must be updated by hand per release.
+- Direct download names follow Tauri's current bundle naming. Update `releases.ts` if the bundle targets or naming convention changes.

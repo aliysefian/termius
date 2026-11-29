@@ -15,6 +15,14 @@ The terminal is built on xterm.js with WebGL rendering. Tabs stay connected in t
 - Tabs show unread output, a running command or a bell while in the background, with a searchable tab list once they overflow the strip.
 - The dot on each tab shows its connection: green connected, yellow connecting, red failed, grey closed.
 
+### Detached windows
+
+Right-click a single-pane SSH tab and choose **Open in New Window**, or **Move to** an existing SSHVault window. The same backend session changes owner: it does not reconnect, and a command already running keeps running. Recent output is replayed into the new window, then live output continues there.
+
+Closing a detached window sends its terminals back to the main window. Locking the vault closes detached windows. A terminal cannot currently move when the tab has split panes, or when it is a local shell, Telnet, serial, Mosh or a tmux session shown through the native tmux view. A normal `tmux attach` running inside an SSH shell moves like any other shell.
+
+The new window can exactly reconstruct normal terminal screens while the required output is within its retained 2 MiB buffer. Full-screen programs whose initial drawing has already left that buffer are asked to redraw after the move.
+
 ### Synchronized typing
 
 Turn it on for any split tab with the keyboard icon in a pane header, or **Ctrl+Shift+B**. Each keystroke goes to every pane, like `tmux synchronize-panes`. Synced tabs show a yellow **SYNC** badge. SSHVault asks before synchronized typing touches a production host.
