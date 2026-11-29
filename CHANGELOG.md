@@ -4,6 +4,10 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## 0.65.0 - 2026-11-29
+
+- **New:** **File Integrity** in Monitoring. Pick a host, choose which configuration files matter (accounts, SSH, administrator access, services, scheduled tasks, web server, database, containers, or your own paths), and approve what they look like now as the baseline. Each later scan reports what differs from it: a changed, added or removed file, with the time it last matched. A change becomes an alert in the normal Alerts list, so it goes wherever your alerts already go. It cannot say who made a change, and it never reads or stores a file's content, only fingerprints and permissions, kept encrypted on this computer and never synced.
+
 ## 0.64.0 - 2026-11-29
 
 - **New:** servers. Group several saved connections to one machine (different accounts, ports or logins) under one server in the host list. Select two or more hosts and choose **Group as server…**. Each account keeps its own login, port, jump host and proxy, and nothing is merged or deleted. **Connect** on the server uses the account you mark as the default, or asks which account when none is marked. **Manage connections** renames the server, sets the default, adds or removes accounts, or ungroups everything. The Infrastructure Explorer draws grouped connections under one server row too.
