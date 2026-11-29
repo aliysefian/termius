@@ -4,6 +4,12 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## 0.64.0 - 2026-11-29
+
+- **New:** servers. Group several saved connections to one machine (different accounts, ports or logins) under one server in the host list. Select two or more hosts and choose **Group as server…**. Each account keeps its own login, port, jump host and proxy, and nothing is merged or deleted. **Connect** on the server uses the account you mark as the default, or asks which account when none is marked. **Manage connections** renames the server, sets the default, adds or removes accounts, or ungroups everything. The Infrastructure Explorer draws grouped connections under one server row too.
+- **New:** the Infrastructure Explorer is a full-width three-panel workspace, the rail entry is **Infra**, the inspector groups related resources by type, and a discovery status shows what failed, with a retry.
+- **Fixed:** drop-down lists could be unreadable on some Windows and Linux systems.
+
 ## 0.63.1 - 2026-11-26
 
 - **New:** **Infrastructure Explorer**, one inventory of your hosts, containers, services and tmux sessions. A tree on the left, a relationship graph and an inspector on the right, and buttons that open the item in the view that owns it. It reads what Containers, Ops and Tmux already hold, shows only relationships it could verify, keeps how fresh the data is apart from the status, and reads a host only when you open or refresh it.
