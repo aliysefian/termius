@@ -6,6 +6,7 @@
   import Spinner from "./Spinner.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import { vaultStore } from "$lib/stores/vault.svelte";
+  import { suggestions } from "$lib/servers";
   import { buildTree, flattenTree, groupPaths, type HostSort, type TreeRow } from "$lib/tree";
   import { ENVIRONMENTS } from "$lib/types";
   import { acceptsHost, dropHostInto } from "$lib/hostdrag.svelte";
@@ -21,6 +22,8 @@
   let envFilter = $state("");
   let tagFilter = $state("");
   let sortBy = $state<HostSort>("name");
+  // Connections with the same address, offered as one server. Only a suggestion: nothing is grouped until it is chosen.
+  const suggestion = $derived(suggestions(vaultStore.hosts, new Set(settings.prefs.serverSuggestionsDismissed))[0]);
   const allTags = $derived([...new Set(vaultStore.hosts.flatMap((h) => h.data?.tags ?? []))].sort());
 
   const filtered = $derived.by(() => {
@@ -304,6 +307,16 @@
       <button class={item} role="menuitem" onclick={() => { menuOpen = false; ui.modal = { kind: "import-ssh-config" }; }}><FileInput size={14} /> Import from SSH config, PuTTY, MobaXterm, Ásbrú…</button>
       <button class={item} role="menuitem" onclick={() => { menuOpen = false; ui.modal = { kind: "import-inventory" }; }}><Cloud size={14} /> Import from a cloud or Kubernetes…</button>
       <button class={item} role="menuitem" onclick={() => { menuOpen = false; ui.modal = { kind: "hosts-transfer" }; }}><ArrowDownUp size={14} /> Export or import as a file…</button>
+    </div>
+  {/if}
+
+  {#if suggestion && !ui.selectedHosts.size}
+    <div class="mx-3 mb-2 rounded-md border border-line bg-panel px-2 py-1.5 text-xs" role="note" data-testid="server-suggestion">
+      <p><strong class="font-medium">{suggestion.hostname}</strong> has {suggestion.ids.length} saved connections. They may be accounts on one server.</p>
+      <div class="mt-1.5 flex gap-2">
+        <button class="btn-primary py-0.5 text-xs" onclick={() => (ui.modal = { kind: "server-group", ids: suggestion.ids })}>Group as server…</button>
+        <button class="btn-ghost py-0.5 text-xs" onclick={() => (settings.prefs.serverSuggestionsDismissed = [...settings.prefs.serverSuggestionsDismissed, suggestion.key])}>Ignore</button>
+      </div>
     </div>
   {/if}
 

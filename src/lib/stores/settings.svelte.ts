@@ -199,6 +199,8 @@ export interface Prefs {
   commandBlocks: boolean;
   /** Hosts whose connect command was approved: host id → fingerprint of the exact command. */
   approvedCommands: Record<string, string>;
+  /** Suggestions to group connections as one server that the person said no to (see servers.ts `suggestions`). */
+  serverSuggestionsDismissed: string[];
   /** Scheduled runbooks, per computer; they run only while the app is open. */
   schedules: Schedule[];
   /** The language of the sidebar, menus and headings: a code like "de", or "auto" to follow the system. */
@@ -366,6 +368,7 @@ export const DEFAULT_PREFS: Prefs = {
   highlightRules: [],
   commandBlocks: true,
   approvedCommands: {},
+  serverSuggestionsDismissed: [],
   schedules: [],
   language: "auto",
   railHidden: [],
