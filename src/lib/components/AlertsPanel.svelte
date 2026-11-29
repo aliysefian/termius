@@ -28,6 +28,7 @@
     cleared: "Back to normal",
     log: "Critical log entry",
     auth: "Repeated SSH login failures",
+    fim: "Watched file changed",
   };
   const status = (a: Alert) => (a.severity === "info" ? "Recovered" : a.ack !== null ? `Acknowledged ${at(a.ack)}` : "Open");
   const p = settings.prefs;

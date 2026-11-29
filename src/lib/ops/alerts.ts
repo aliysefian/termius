@@ -24,8 +24,8 @@ export interface AlertRules {
 
 export const DEFAULT_RULES: AlertRules = { down: true, cpu: 90, mem: 90, disk: 90, services: false, samples: 3, quiet: { on: false, from: "22:00", to: "07:00" } };
 
-/** `log` and `auth` come from the log lines of a followed stream (see logalerts.ts). */
-export type AlertKind = "down" | "up" | "cpu" | "mem" | "disk" | "service" | "cleared" | "log" | "auth";
+/** `log` and `auth` come from the log lines of a followed stream (see logalerts.ts); `fim` from a changed watched file (see fim/alerting.ts). */
+export type AlertKind = "down" | "up" | "cpu" | "mem" | "disk" | "service" | "cleared" | "log" | "auth" | "fim";
 
 /** How much it matters: a recovery is information; a host that stopped answering, or a reading near the top, is critical. */
 export type Severity = "info" | "warning" | "critical";
@@ -90,7 +90,7 @@ export const open = (list: Alert[]) => list.filter((a) => a.severity !== "info" 
 /** Alerts read back from storage: anything that isn't shaped like an alert is dropped, and old ones get the new fields. */
 export function revive(raw: unknown, keep = 100): Alert[] {
   if (!Array.isArray(raw)) return [];
-  const kinds: AlertKind[] = ["down", "up", "cpu", "mem", "disk", "service", "cleared", "log", "auth"];
+  const kinds: AlertKind[] = ["down", "up", "cpu", "mem", "disk", "service", "cleared", "log", "auth", "fim"];
   const out: Alert[] = [];
   for (const r of raw) {
     if (!r || typeof r !== "object") continue;

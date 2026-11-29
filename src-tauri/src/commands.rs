@@ -68,6 +68,7 @@ pub use alerting::*;
 pub mod hostmetrics;
 pub mod tmux;
 pub mod confighistory;
+pub mod fim;
 pub mod sshconfig;
 pub use sshconfig::*;
 pub mod updates;
@@ -139,6 +140,8 @@ pub struct AppState {
     pub runbook_history: crate::runbookhistory::History,
     /// Copies of remote files from before they were edited (the Config Time-Machine). Local only, encrypted.
     pub config_history: crate::confighistory::Store,
+    /// The File Integrity page's saved policies, baselines and changes (see `fimstore`).
+    pub fim: crate::fimstore::Store,
     /// Telnet and serial-console sessions.
     pub raw: Arc<crate::rawterm::RawManager>,
     /// Open database connections (the Databases view).
@@ -3076,6 +3079,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         runbooks: Arc::new(crate::runbookrun::RunbookManager::new()),
         runbook_history: crate::runbookhistory::History::new(config_dir.join("runbook-history")),
         config_history: crate::confighistory::Store::new(config_dir.join("config-history")),
+        fim: crate::fimstore::Store::new(config_dir.join("fim")),
         raw: Arc::new(crate::rawterm::RawManager::new()),
         dbs: Arc::new(crate::db::DbManager::new()),
         containers: Arc::new(crate::containers::ContainerManager::new()),

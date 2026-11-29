@@ -17,6 +17,7 @@ pub mod certs;
 pub mod commands;
 pub mod completion;
 pub mod confighistory;
+pub mod fimstore;
 pub mod config;
 pub mod containers;
 pub mod control;
@@ -220,6 +221,8 @@ pub fn run() {
             commands::confighistory::config_clear,
             commands::confighistory::config_usage,
             commands::confighistory::config_prune,
+            commands::fim::fim_load,
+            commands::fim::fim_save,
             commands::ssh_resize,
             commands::ssh_disconnect,
             commands::localterm::local_spawn,
