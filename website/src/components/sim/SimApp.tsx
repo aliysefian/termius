@@ -5,6 +5,7 @@ import { KeyDialog, MockKeys, MockSnippets, MockTunnels, RunHostsDialog, TunnelD
 import { MockSFTPExplorer } from "./MockSFTPExplorer";
 import { MockTerminalView } from "./MockTerminalView";
 import { MockTmuxManager } from "./MockTmuxManager";
+import { ChannelsDialog, FimSetupDialog, MockInfrastructure, MockMonitoring, MockServerGrouping, ServerGroupDialog } from "./MockNewFeatures";
 import { SimToast } from "./primitives";
 
 /** Logical size of the simulated window. The stage scales this to whatever width it is given. */
@@ -25,6 +26,12 @@ function View({ state }: { state: DemoState }) {
       return <MockKeys state={state} />;
     case "snippets":
       return <MockSnippets state={state} />;
+    case "infra":
+      return <MockInfrastructure state={state} />;
+    case "monitoring":
+      return <MockMonitoring state={state} />;
+    case "server-grouping":
+      return <MockServerGrouping state={state} />;
     default:
       return <MockHostManager state={state} />;
   }
@@ -44,6 +51,12 @@ function Panel({ state }: { state: DemoState }) {
       return <KeyDialog state={state} />;
     case "run-hosts":
       return <RunHostsDialog state={state} />;
+    case "server-group":
+      return <ServerGroupDialog state={state} />;
+    case "fim-setup":
+      return <FimSetupDialog state={state} />;
+    case "channels":
+      return <ChannelsDialog state={state} />;
     default:
       return null;
   }

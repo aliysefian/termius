@@ -11,7 +11,7 @@ import type { Difficulty, FeatureCategory } from "@/tutorials/types";
 export const fmtDuration = (s: number) => (s < 60 ? `${s} sec` : `${Math.floor(s / 60)} min ${s % 60 ? `${s % 60} sec` : ""}`.trim());
 
 export default function Tutorials() {
-  usePageMeta("Tutorials: SSHVault", "Animated, step-by-step SSHVault walkthroughs: connect, manage hosts, terminals, tmux, SFTP, tunnels, keys and running snippets on many hosts.");
+  usePageMeta("Tutorials: SSHVault", "Animated, step-by-step SSHVault walkthroughs for connections, terminals, infrastructure, monitoring, file integrity, server accounts and DevOps workflows.");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<FeatureCategory | "all">("all");
   const [diff, setDiff] = useState<Difficulty | "all">("all");

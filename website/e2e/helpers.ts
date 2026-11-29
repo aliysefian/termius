@@ -7,7 +7,7 @@ export async function waitForPlayer(page: Page, id: string) {
   await page.waitForFunction((id) => Boolean(window.__demoPlayers?.[id]), id);
 }
 
-export const TUTORIALS = ["create-ssh-connection", "host-management", "terminal-workflow", "tmux-sessions", "sftp-file-transfer", "port-forwarding", "ssh-agent-keys", "run-on-many-hosts"];
+export const TUTORIALS = ["create-ssh-connection", "host-management", "terminal-workflow", "tmux-sessions", "sftp-file-transfer", "port-forwarding", "ssh-agent-keys", "run-on-many-hosts", "infrastructure-explorer", "group-server-accounts", "file-integrity-monitoring", "detach-terminal-window"];
 
 interface Probe {
   id: string;

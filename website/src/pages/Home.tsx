@@ -154,7 +154,7 @@ export default function Home() {
         <div className="grid gap-4 md:grid-cols-3">
           {[
             { to: "/docs/getting-started", icon: BookOpen, t: "Getting started", d: "Create a vault, add hosts, open it on a second computer." },
-            { to: "/tutorials", icon: PlayCircle, t: "Animated tutorials", d: "Eight walkthroughs with written steps, speed control and replay." },
+            { to: "/tutorials", icon: PlayCircle, t: "Animated tutorials", d: "Twelve walkthroughs with sample data, written steps, speed control and replay." },
             { to: "/docs/troubleshooting", icon: ShieldCheck, t: "Troubleshooting", d: "Host-key changes, agent errors, blank terminals and sync problems." },
           ].map((c) => (
             <Link key={c.to} to={c.to} className="group">

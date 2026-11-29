@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, Bell, Code, Columns2, Container, Database, FolderSync, HeartPulse, KeyRound, LayoutDashboard, ListChecks, Lock, Plus, Search, Server, Settings, SquareTerminal, Star, Wrench } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, Boxes, Code, Columns2, Container, Database, FolderSync, HeartPulse, KeyRound, LayoutDashboard, ListChecks, Lock, Plus, Search, Server, Settings, SquareTerminal, Star, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DemoState } from "@/engine/types";
 import { demo, SimIconButton, StatusDot } from "./primitives";
@@ -20,6 +20,7 @@ const GROUPS = [
   [
     { id: "databases", label: "Databases", icon: Database },
     { id: "containers", label: "Containers", icon: Container },
+    { id: "infra", label: "Infra", icon: Boxes },
     { id: "ops", label: "Ops", icon: Wrench },
     { id: "tmux", label: "Tmux", icon: SquareTerminal },
     { id: "runbooks", label: "Runbooks", icon: ListChecks },
@@ -29,7 +30,7 @@ const GROUPS = [
 
 /** The activity bar on the left, in the same groups and order as the desktop app. */
 export function SimRail({ state }: { state: DemoState }) {
-  const current = state.view === "terminal" ? "hosts" : state.view === "keys" ? "manage" : state.view;
+  const current = state.view === "terminal" || state.view === "server-grouping" ? "hosts" : state.view === "keys" ? "manage" : state.view;
   return (
     <nav aria-hidden="true" className="flex w-[64px] shrink-0 flex-col items-center bg-sim-base py-1.5">
       {GROUPS.map((g, gi) => (

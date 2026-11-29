@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, PlayCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { FeatureDemoCard } from "@/components/FeatureDemoCard";
 import { Reveal } from "@/components/Reveal";
@@ -74,6 +74,11 @@ export default function Features() {
                 {f.docs && (
                   <Link className="mt-4 inline-flex items-center gap-1 text-sm text-accent hover:underline" to={`/docs/${f.docs.slug}`}>
                     {f.docs.label} <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                )}
+                {f.tutorial && (
+                  <Link className="ml-4 mt-4 inline-flex items-center gap-1 text-sm text-accent hover:underline" to={`/tutorials/${f.tutorial}`}>
+                    <PlayCircle size={14} aria-hidden="true" /> Interactive tutorial
                   </Link>
                 )}
               </Card>
