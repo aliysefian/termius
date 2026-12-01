@@ -24,6 +24,20 @@ its SSH session.
   main window is gone, the sessions are ended cleanly instead of being left without a window. Locking the vault closes the
   detached windows.
 
+## Events are addressed, and checked
+
+Tauri delivers every `listen()` handler every event of that name, whichever window it was sent to (an `EventTarget::Any`
+listener matches everything). The notices `terminal:incoming`, `terminal:moved` and `terminal:move-failed` therefore carry
+the window they are for, and `forMe()` in `detach.ts` ignores the rest. Without that, a detached window that was handed a
+terminal heard the "it has left" notice meant for the main window, released its own terminal, saw no terminals left and
+closed itself.
+
+A window that is destroyed while it still owns a terminal (for any reason) does not end the session: the terminal is
+handed back to the main window. Only with no main window is the session ended.
+
+To trace a move, start the app with `SSHVAULT_TRACE_WINDOWS=1`: it prints `[DETACH]` lines (begin, window-created,
+attached, window-destroyed, move-failed) with window labels and pane ids, and nothing typed or printed in a terminal.
+
 ## Limits
 
 * Terminals that can move: SSH terminals with one pane. Not yet: split tabs, local shells, Telnet/serial, Mosh, and a tmux

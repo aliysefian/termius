@@ -108,17 +108,18 @@ impl Hub {
     /// The vault was locked or the app is quitting: every session is gone, so the detached windows have nothing to show
     /// and are closed, and nothing is left owned.
     pub fn clear(&self) {
+        // Ownership first, so closing the windows below finds nothing to hand back: after a lock there are no sessions.
+        self.outputs.lock().unwrap_or_else(|p| p.into_inner()).clear();
+        for w in self.registry.detached_windows().into_iter().chain([MAIN.to_string()]) {
+            for p in self.registry.owned_by(&w) {
+                self.registry.forget(&p);
+            }
+        }
         if let Some(app) = self.app.lock().unwrap_or_else(|p| p.into_inner()).clone() {
             for (label, w) in app.webview_windows() {
                 if label.starts_with(DETACHED_PREFIX) {
                     let _ = w.destroy();
                 }
-            }
-        }
-        self.outputs.lock().unwrap_or_else(|p| p.into_inner()).clear();
-        for w in self.registry.detached_windows().into_iter().chain([MAIN.to_string()]) {
-            for p in self.registry.owned_by(&w) {
-                self.registry.forget(&p);
             }
         }
     }
@@ -135,10 +136,25 @@ fn err(e: MoveError) -> ApiError {
     ApiError::new(code, e.to_string())
 }
 
+/// What a window is told about a terminal arriving. `window` is who it is for: every window's `listen()` hears every
+/// event whatever it was emitted to (Tauri delivers an `EventTarget::Any` listener everything), so a window must check
+/// that an event is addressed to it before acting on it, or it acts on other windows' terminals.
 #[derive(Debug, Clone, Serialize)]
 pub struct Incoming {
     pub pane_id: String,
     pub info: serde_json::Value,
+    pub window: String,
+}
+
+/// A structured trace of the move lifecycle for finding where one goes wrong: `SSHVAULT_TRACE_WINDOWS=1`. It names
+/// windows, panes and states only, never anything typed or printed in a terminal, and nothing about credentials.
+fn trace(event: &str, fields: &[(&str, &str)]) {
+    if std::env::var_os("SSHVAULT_TRACE_WINDOWS").is_none() {
+        return;
+    }
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let body: Vec<String> = fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    eprintln!("[DETACH] t={at} {event} {}", body.join(" "));
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -153,7 +169,8 @@ fn give_up(app: &AppHandle, pane: &str, epoch: u64, reason: &str) {
     let from = hub.registry.owner(pane);
     if hub.registry.abort(pane, Some(epoch)) {
         if let Some(from) = from {
-            let _ = app.emit_to(from, EVENT_MOVE_FAILED, serde_json::json!({ "pane_id": pane, "reason": reason }));
+            trace("move-failed", &[("pane", pane), ("to", &from), ("reason", reason)]);
+            let _ = app.emit_to(from.clone(), EVENT_MOVE_FAILED, serde_json::json!({ "pane_id": pane, "reason": reason, "window": from }));
         }
     }
 }
@@ -196,6 +213,7 @@ pub async fn terminal_move(app: AppHandle, window: Window, state: State<'_, AppS
         return Err(ApiError::new("terminal_no_window", "that window is not open any more"));
     }
     let epoch = hub.registry.begin(&pane_id, &from, &target).map_err(err)?;
+    trace("begin", &[("pane", &pane_id), ("from", &from), ("to", &target), ("epoch", &epoch.to_string())]);
     if create {
         let url = WebviewUrl::App(format!("detached?window={target}").into());
         let built = WebviewWindowBuilder::new(&app, &target, url).title(format!("SSHVault — {title}")).inner_size(980.0, 640.0).min_inner_size(420.0, 280.0).build();
@@ -205,13 +223,14 @@ pub async fn terminal_move(app: AppHandle, window: Window, state: State<'_, AppS
             return Err(ApiError::new("terminal_window", format!("could not open a window: {e}")));
         }
     } else {
-        let _ = app.emit_to(target.clone(), EVENT_INCOMING, Incoming { pane_id: pane_id.clone(), info });
+        let _ = app.emit_to(target.clone(), EVENT_INCOMING, Incoming { pane_id: pane_id.clone(), info, window: target.clone() });
         if let Some(w) = app.get_webview_window(&target) {
             let _ = w.unminimize();
             let _ = w.show();
             let _ = w.set_focus();
         }
     }
+    trace("window-created", &[("pane", &pane_id), ("window", &target)]);
     watch_move(&app, pane_id, epoch);
     Ok(Started { to: target })
 }
@@ -220,7 +239,8 @@ pub async fn terminal_move(app: AppHandle, window: Window, state: State<'_, AppS
 #[tauri::command]
 pub fn terminal_incoming(window: Window, state: State<'_, AppState>) -> Vec<Incoming> {
     let hub = &state.terminals;
-    hub.registry.arriving(window.label()).into_iter().map(|(p, _)| Incoming { info: hub.registry.info(&p).unwrap_or_default(), pane_id: p }).collect()
+    let me = window.label().to_string();
+    hub.registry.arriving(&me).into_iter().map(|(p, _)| Incoming { info: hub.registry.info(&p).unwrap_or_default(), pane_id: p, window: me.clone() }).collect()
 }
 
 /// This window takes the terminal: if it was on its way here it becomes the owner, and either way the output goes to
@@ -238,7 +258,8 @@ pub fn terminal_attach(app: AppHandle, window: Window, state: State<'_, AppState
     };
     let attached = out.attach(on_data);
     if let Some(from) = from {
-        let _ = app.emit_to(from, EVENT_MOVED, serde_json::json!({ "pane_id": pane_id, "to": me }));
+        trace("attached", &[("pane", &pane_id), ("window", &me), ("left", &from)]);
+        let _ = app.emit_to(from.clone(), EVENT_MOVED, serde_json::json!({ "pane_id": pane_id, "to": me, "window": from }));
     }
     Ok(attached)
 }
@@ -303,19 +324,35 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             for pane in owned {
                 if let Ok(epoch) = hub.registry.begin(&pane, &label, MAIN) {
                     let info = hub.registry.info(&pane).unwrap_or_default();
-                    let _ = app.emit_to(MAIN, EVENT_INCOMING, Incoming { pane_id: pane.clone(), info });
+                    trace("close-returns-to-main", &[("pane", &pane), ("window", &label)]);
+                    let _ = app.emit_to(MAIN, EVENT_INCOMING, Incoming { pane_id: pane.clone(), info, window: MAIN.to_string() });
                     watch_move(&app, pane, epoch);
                 }
             }
         }
         WindowEvent::Destroyed => {
+            trace("window-destroyed", &[("window", &label), ("owned", &hub.registry.owned_by(&label).join(","))]);
             // Whatever was on its way here never arrived: it stays where it was.
             for (pane, epoch) in hub.registry.arriving(&label) {
                 give_up(&app, &pane, epoch, "the window closed before it took the terminal over");
             }
-            // Whatever it still owns has no window: end those sessions cleanly.
+            // Whatever it still owns has no window. A window can be destroyed without having been asked to close (a bug in
+            // its page, the system), and that must not end a session: the terminal goes back to the main window. Only with
+            // no main window to take it is the session ended cleanly, so none is left running with nowhere to show.
             let orphans = hub.registry.owned_by(&label);
-            if !orphans.is_empty() {
+            if orphans.is_empty() {
+                return;
+            }
+            if app.get_webview_window(MAIN).is_some() {
+                for pane in orphans {
+                    if let Ok(epoch) = hub.registry.begin(&pane, &label, MAIN) {
+                        trace("destroyed-returns-to-main", &[("pane", &pane), ("window", &label)]);
+                        let info = hub.registry.info(&pane).unwrap_or_default();
+                        let _ = app.emit_to(MAIN, EVENT_INCOMING, Incoming { pane_id: pane.clone(), info, window: MAIN.to_string() });
+                        watch_move(&app, pane, epoch);
+                    }
+                }
+            } else {
                 tauri::async_runtime::spawn(async move {
                     let state = app.state::<AppState>();
                     for pane in orphans {

@@ -4,10 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.fn(async (..._a: unknown[]) => null as unknown);
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invoke(...a), Channel: class { constructor(public cb: (m: unknown) => void) {} }, convertFileSrc: (p: string) => p }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}), emit: vi.fn() }));
+const handlers: Record<string, (e: { payload: unknown }) => void> = {};
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async (name: string, cb: (e: { payload: unknown }) => void) => ((handlers[name] = cb), () => {})), emit: vi.fn() }));
+let thisWindow = "main";
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ label: thisWindow }) }));
 
 const { ui } = await import("$lib/stores/ui.svelte");
-const { whyNotDetachable, terminals, isDetachedLabel } = await import("$lib/detach");
+const { whyNotDetachable, terminals, isDetachedLabel, forMe } = await import("$lib/detach");
 const { closePane } = await import("$lib/terminalio");
 
 const tab = (panes: unknown[]) => ({ id: "t1", title: "web-01", panes, layout: { kind: "leaf", paneId: "p1" }, activePaneId: "p1" }) as never;
@@ -90,5 +93,47 @@ describe("the calls", () => {
     args.onData.cb(new Uint8Array([104, 105]).buffer);
     args.onData.cb([111, 107]);
     expect(got).toEqual([[104, 105], [111, 107]]);
+  });
+});
+
+// Tauri hands a listen() handler every event of that name, whichever window it was sent to. The detached window that was
+// handed a terminal heard the notice "this terminal has left" that was meant for the window it came from, released its
+// own terminal, found itself empty and closed.
+describe("events addressed to another window are not acted on", () => {
+  beforeEach(() => {
+    ui.tabs = [];
+    ui.activeTabId = null;
+    thisWindow = "term-1";
+  });
+  const pane = { id: "pane-1", target: { kind: "host", hostId: "h1" } } as never;
+
+  it("a detached window keeps its terminal when the 'moved' notice for the main window reaches it", async () => {
+    ui.adoptPane(pane, "web-01");
+    await terminals.onMoved((e) => ui.releasePane(e.pane_id));
+    // The backend told the window the terminal came from (main) that it has moved; every window's listener hears it.
+    handlers["terminal:moved"]({ payload: { pane_id: "pane-1", to: "term-1", window: "main" } });
+    expect(ui.tabs).toHaveLength(1);
+    // The same notice addressed to this window does release it.
+    handlers["terminal:moved"]({ payload: { pane_id: "pane-1", to: "main", window: "term-1" } });
+    expect(ui.tabs).toHaveLength(0);
+  });
+  it("does not adopt a terminal that was announced to another window", async () => {
+    await terminals.onIncoming((i) => i.info && ui.adoptPane(i.info.pane, i.info.title));
+    handlers["terminal:incoming"]({ payload: { pane_id: "pane-1", window: "main", info: { title: "web-01", pane } } });
+    expect(ui.tabs).toHaveLength(0);
+    handlers["terminal:incoming"]({ payload: { pane_id: "pane-1", window: "term-1", info: { title: "web-01", pane } } });
+    expect(ui.tabs).toHaveLength(1);
+  });
+  it("shows a failed move only where the terminal still is", async () => {
+    const seen: string[] = [];
+    await terminals.onMoveFailed((e) => seen.push(e.reason));
+    handlers["terminal:move-failed"]({ payload: { pane_id: "p", reason: "not for me", window: "main" } });
+    handlers["terminal:move-failed"]({ payload: { pane_id: "p", reason: "for me", window: "term-1" } });
+    expect(seen).toEqual(["for me"]);
+  });
+  it("an event with no recipient is ignored rather than trusted", () => {
+    const got: unknown[] = [];
+    forMe((e) => got.push(e), () => "term-1")({ pane_id: "x" } as never);
+    expect(got).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@
 // is only the calls, the events, and the question of which terminals this can be done for.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { SessionStatus } from "./ssh";
 import type { Pane, Tab } from "./stores/ui.svelte";
 import type { Host } from "./types";
@@ -21,6 +22,19 @@ export interface Attached {
 export interface Incoming {
   pane_id: string;
   info: { title: string; pane: Pane } | null;
+  /** The window the backend addressed this to. */
+  window?: string;
+}
+
+/**
+ * Run `handler` only for events addressed to this window. Tauri delivers a `listen()` handler every event of that name
+ * whichever window it was sent to, so without this a detached window acts on the main window's notices: it released
+ * its own terminal when the backend told the main window one had left, and closed itself.
+ */
+export function forMe<T extends { window?: string }>(handler: (e: T) => void, me: () => string = () => getCurrentWindow().label) {
+  return (e: T) => {
+    if (e.window === me()) handler(e);
+  };
 }
 export interface WindowInfo {
   label: string;
@@ -54,8 +68,8 @@ export const terminals = {
   abort: (paneId: string, reason: string) => invoke<void>("terminal_abort", { paneId, reason }),
   windows: () => invoke<WindowInfo[]>("terminal_windows"),
   detachedCount: () => invoke<number>("terminal_detached_count"),
-  onIncoming: (h: (i: Incoming) => void): Promise<UnlistenFn> => listen<Incoming>("terminal:incoming", (e) => h(e.payload)),
+  onIncoming: (h: (i: Incoming) => void): Promise<UnlistenFn> => listen<Incoming>("terminal:incoming", (e) => forMe(h)(e.payload)),
   /** The terminal now belongs to another window: this one lets go of it, without ending the session. */
-  onMoved: (h: (e: { pane_id: string; to: string }) => void): Promise<UnlistenFn> => listen<{ pane_id: string; to: string }>("terminal:moved", (e) => h(e.payload)),
-  onMoveFailed: (h: (e: { pane_id: string; reason: string }) => void): Promise<UnlistenFn> => listen<{ pane_id: string; reason: string }>("terminal:move-failed", (e) => h(e.payload)),
+  onMoved: (h: (e: { pane_id: string; to: string; window?: string }) => void): Promise<UnlistenFn> => listen<{ pane_id: string; to: string; window?: string }>("terminal:moved", (e) => forMe(h)(e.payload)),
+  onMoveFailed: (h: (e: { pane_id: string; reason: string; window?: string }) => void): Promise<UnlistenFn> => listen<{ pane_id: string; reason: string; window?: string }>("terminal:move-failed", (e) => forMe(h)(e.payload)),
 };

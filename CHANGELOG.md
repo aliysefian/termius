@@ -4,6 +4,11 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## 0.66.1 - 2026-12-01
+
+- **Fixed:** a terminal opened with **Open in New Window** closed again at once, and could end its session. The window heard a notice meant for the main window, let go of its own terminal and closed itself. Notices now say which window they are for, and a window that is closed or lost hands its terminal back to the main window instead of ending the session.
+- **New:** when two or more saved connections share an address, the host list offers to **Group as server…** (or **Ignore**). Nothing is grouped until you choose.
+
 ## 0.66.0 - 2026-11-29
 
 - **New:** detachable terminals. Right-click an SSH terminal tab and choose **Open in New Window**, or **Move to** another SSHVault window. The session is not touched: the same connection and shell, whatever was running keeps running, and the new window is given the output so far. Closing a detached window sends its terminal back to the main window. A tab with split panes, a local shell, Telnet, serial, Mosh, or a tmux session shown natively can't be moved yet, and the menu says why.
