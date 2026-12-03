@@ -91,7 +91,7 @@
   });
 </script>
 
-<div class="flex h-screen flex-col overflow-hidden bg-base text-fg" data-testid="detached-window">
+<div class="flex h-screen max-h-screen min-h-0 w-screen flex-col overflow-hidden bg-base text-fg" data-testid="detached-window">
   {#if problem}
     <div class="m-auto max-w-sm space-y-3 p-6 text-center text-sm">
       <p>{problem}</p>
@@ -126,7 +126,7 @@
     </header>
     <div class="relative min-h-0 flex-1 overflow-hidden">
       {#each ui.tabs as t (t.id)}
-        <div class="absolute inset-0 {t.id === ui.activeTabId ? 'block' : 'hidden'}">
+        <div class="absolute inset-0 {t.id === ui.activeTabId ? 'flex flex-col' : 'hidden'}">
           <TerminalPane pane={t.panes[0]} active={t.id === ui.activeTabId} broadcast={null} />
         </div>
       {/each}
