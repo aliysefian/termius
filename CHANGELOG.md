@@ -4,6 +4,10 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## 0.66.2 - 2026-12-03
+
+- **Fixed:** a terminal in a detached window (**Open in New Window**) filled only the top half of the window, leaving the bottom empty. It now fills the window below the header and resizes with it.
+
 ## 0.66.1 - 2026-12-01
 
 - **Fixed:** a terminal opened with **Open in New Window** closed again at once, and could end its session. The window heard a notice meant for the main window, let go of its own terminal and closed itself. Notices now say which window they are for, and a window that is closed or lost hands its terminal back to the main window instead of ending the session.
