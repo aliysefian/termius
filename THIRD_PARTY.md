@@ -37,3 +37,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## BusyBox for Windows (optional built-in shell)
+
+The Windows installer can include [busybox-w32](https://frippery.org/busybox/)
+as `busybox\busybox.exe`, started as `busybox.exe sh` when no WSL, Git Bash,
+MSYS2 or Cygwin is installed. BusyBox is licensed under the GNU GPL v2. It runs
+as a separate program and is not linked into SSHVault. The source is available
+from the project site above and from https://busybox.net/. The binary is fetched
+by `scripts/fetch-busybox.sh` at build time and is not kept in this repository.

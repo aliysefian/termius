@@ -58,6 +58,10 @@ pub trait Env {
     fn which(&self, name: &str) -> Option<String>;
     /// The raw output of `wsl.exe -l -q`, if WSL answered successfully.
     fn wsl_list(&self) -> Option<Vec<u8>>;
+    /// The folder the app is installed in, where a bundled `busybox\\busybox.exe` lives.
+    fn app_dir(&self) -> Option<String> {
+        None
+    }
 }
 
 // -- parsing ------------------------------------------------------------------
@@ -206,6 +210,12 @@ fn windows_shells(env: &dyn Env) -> Vec<ShellInfo> {
     if env.is_file(&ps) || env.which("powershell.exe").is_some() {
         out.push(native("win:powershell", "Windows PowerShell", vec!["powershell.exe".into(), "-NoLogo".into()], false));
     }
+    // The built-in shell: BusyBox ships with the app (or is on PATH). It is a fallback, so it comes after
+    // PowerShell and never becomes the default.
+    let bundled = env.app_dir().map(|d| format!("{}\\busybox\\busybox.exe", d.trim_end_matches('\\')));
+    if let Some(bb) = bundled.filter(|p| env.is_file(p)).or_else(|| env.which("busybox.exe")) {
+        out.push(ShellInfo { unix: true, ..native("win:busybox", "Built-in shell (BusyBox)", vec![bb, "sh".into()], false) });
+    }
     // Always last, and always there: %COMSPEC%, which is cmd.exe.
     let comspec = env.var("COMSPEC").filter(|c| env.is_file(c)).unwrap_or_else(|| format!("{system_root}\\System32\\cmd.exe"));
     out.push(native("win:cmd", "Command Prompt", vec![comspec], false));
@@ -280,6 +290,11 @@ impl Env for RealEnv {
     fn which(&self, name: &str) -> Option<String> {
         let path = std::env::var_os("PATH")?;
         std::env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned())
+    }
+
+    fn app_dir(&self) -> Option<String> {
+        let exe = std::env::current_exe().ok()?;
+        exe.parent().map(|d| d.to_string_lossy().into_owned())
     }
 
     #[cfg(windows)]
@@ -453,6 +468,33 @@ mod tests {
         let mut per_user = windows();
         per_user.files.insert("C:\\Users\\a\\AppData\\Local\\Programs\\Git\\bin\\bash.exe");
         assert!(ids(&detect(&per_user)).contains(&"win:gitbash"));
+    }
+
+    #[test]
+    fn windows_offers_the_built_in_busybox_shell_as_a_fallback_never_the_default() {
+        struct WithApp(Fake);
+        impl Env for WithApp {
+            fn os(&self) -> Os { self.0.os() }
+            fn var(&self, n: &str) -> Option<String> { self.0.var(n) }
+            fn read_etc_shells(&self) -> Option<String> { None }
+            fn is_file(&self, p: &str) -> bool { self.0.is_file(p) }
+            fn which(&self, n: &str) -> Option<String> { self.0.which(n) }
+            fn wsl_list(&self) -> Option<Vec<u8>> { None }
+            fn app_dir(&self) -> Option<String> { Some("C:\\Program Files\\SSHVault\\".into()) }
+        }
+        let mut fake = windows();
+        fake.files.insert("C:\\Program Files\\SSHVault\\busybox\\busybox.exe");
+        let list = detect(&WithApp(fake));
+        assert_eq!(ids(&list), ["win:powershell", "win:busybox", "win:cmd"]);
+        let bb = &list[1];
+        assert!(bb.unix && !bb.is_default);
+        assert_eq!(bb.argv, vec!["C:\\Program Files\\SSHVault\\busybox\\busybox.exe", "sh"]);
+        // Without it, nothing changes (and the \"no Unix shell\" hint still shows).
+        assert!(!ids(&detect(&windows())).contains(&"win:busybox"));
+        // A busybox on PATH counts too.
+        let mut on_path = windows();
+        on_path.path.insert("busybox.exe", "C:\\tools\\busybox.exe");
+        assert!(ids(&detect(&on_path)).contains(&"win:busybox"));
     }
 
     #[test]
