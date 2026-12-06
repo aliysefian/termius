@@ -45,4 +45,4 @@ as `busybox\busybox.exe`, started as `busybox.exe sh` when no WSL, Git Bash,
 MSYS2 or Cygwin is installed. BusyBox is licensed under the GNU GPL v2. It runs
 as a separate program and is not linked into SSHVault. The source is available
 from the project site above and from https://busybox.net/. The binary is fetched
-by `scripts/fetch-busybox.sh` at build time and is not kept in this repository.
+by `scripts/fetch-busybox.sh` and bundled only when a build passes `--config src-tauri/tauri.busybox.conf.json`; it is not kept in this repository.

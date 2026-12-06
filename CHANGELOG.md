@@ -4,6 +4,10 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## 0.67.0 - 2026-12-06
+
+- **New:** a built-in shell on Windows. When no WSL, Git Bash, MSYS2 or Cygwin is installed and a `busybox.exe` is next to the app (in a `busybox` folder) or on your PATH, **Built-in shell (BusyBox)** appears in the local shell list, with `ls`, `grep`, `awk` and `sed`. It is never the default. The standard installer does not include BusyBox yet.
+
 ## 0.66.2 - 2026-12-03
 
 - **Fixed:** a terminal in a detached window (**Open in New Window**) filled only the top half of the window, leaving the bottom empty. It now fills the window below the header and resizes with it.
