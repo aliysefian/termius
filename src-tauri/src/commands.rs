@@ -37,6 +37,7 @@ pub mod forwarding;
 pub use forwarding::*;
 pub mod network;
 pub use network::*;
+pub mod nettools;
 pub mod editing;
 pub use editing::*;
 pub mod keys;
@@ -132,6 +133,8 @@ pub struct AppState {
     /// Every file pane (this computer, SFTP and the other file protocols) behind one interface.
     pub files: Arc<crate::files::FileManager>,
     pub forwards: Arc<ForwardManager>,
+    /// Network toolkit checks that can be cancelled.
+    pub nettools: Arc<crate::nettools::Runs>,
     pub runs: Arc<crate::runner::RunManager>,
     pub local: Arc<crate::localpty::LocalManager>,
     /// Remote desktop (RDP) sessions.
@@ -3097,6 +3100,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         sftp: Arc::clone(&sftp),
         files: Arc::new(crate::files::FileManager::new(sftp)),
         forwards: Arc::new(ForwardManager::new()),
+        nettools: Arc::new(crate::nettools::Runs::default()),
         runs: Arc::new(crate::runner::RunManager::new()),
         local: Arc::new(crate::localpty::LocalManager::new()),
         rdp: Arc::new(crate::rdp::RdpManager::new()),

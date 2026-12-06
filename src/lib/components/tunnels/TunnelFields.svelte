@@ -4,13 +4,15 @@
   import Combobox from "../Combobox.svelte";
   import { hostOptions } from "$lib/pickeroptions";
   import { vaultStore } from "$lib/stores/vault.svelte";
-  import type { Draft, FieldErrors } from "$lib/tunnels";
+  import { bindExposure, type Draft, type FieldErrors } from "$lib/tunnels";
+  import { TriangleAlert } from "lucide-svelte";
 
   let { draft = $bindable(), errors, idPrefix, showType = true }: { draft: Draft; errors: FieldErrors; idPrefix: string; showType?: boolean } = $props();
 
   const hostChoices = $derived(hostOptions(vaultStore.hosts));
   const hostHasIdentity = $derived(!!vaultStore.effectiveIdentity(vaultStore.hostById.get(draft.host_id)?.data));
   const remote = $derived(draft.kind === "remote");
+  const exposure = $derived(bindExposure(draft.bind_addr, remote));
   const id = (s: string) => `${idPrefix}-${s}`;
   const invalid = (e?: string) => (e ? "true" : undefined);
 </script>
@@ -59,6 +61,11 @@
       <input id={id("bport")} class="input font-mono tabular-nums" type="number" min="0" max="65535" bind:value={draft.bind_port} aria-invalid={invalid(errors.bind_port)} />
     </div>
     {#if errors.bind_port}<p class="col-span-3 -mt-2 text-xs text-danger" role="alert">{errors.bind_port}</p>{/if}
+    {#if exposure === "network"}
+      <p class="col-span-3 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning" role="note"><TriangleAlert size={14} class="mt-0.5 shrink-0" />Other computers on your network can use this tunnel. SSH only protects the part between here and the host; whatever you forward stays as open as that service is. Use 127.0.0.1 to keep it private.</p>
+    {:else if exposure === "server"}
+      <p class="col-span-3 text-xs text-fg-muted" role="note">Who can reach this port on the host depends on the SSH server's own settings (GatewayPorts). It may be open to the host only, or to its whole network.</p>
+    {/if}
     {#if draft.kind !== "dynamic"}
       <div class="col-span-2">
         <label class="label" for={id("dhost")}>{remote ? "Local destination host" : "Destination host"}</label>

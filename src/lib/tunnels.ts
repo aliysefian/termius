@@ -297,3 +297,14 @@ export function ruleFromDraft(d: Draft): ForwardRule {
   const common = { label: d.label.trim(), host_id: d.host_id, auto_start: d.auto_start, ...(d.description.trim() ? { description: d.description.trim() } : {}), bind_addr: d.bind_addr.trim(), bind_port: Number(d.bind_port) };
   return d.kind === "dynamic" ? { ...common, kind: "dynamic" } : { ...common, kind: d.kind, dest_host: d.dest_host.trim(), dest_port: Number(d.dest_port) };
 }
+
+/** What a bind address means for who can reach the tunnel. Loopback is private to this computer. */
+export type Exposure = "loopback" | "network" | "server";
+
+export function bindExposure(addr: string, remote: boolean): Exposure {
+  const a = addr.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  // A remote forward listens on the SSH server, whose own settings (GatewayPorts) decide who can reach it.
+  if (remote) return "server";
+  if (a === "localhost" || a === "::1" || a === "127.0.0.1" || a.startsWith("127.")) return "loopback";
+  return "network";
+}

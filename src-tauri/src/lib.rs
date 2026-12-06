@@ -47,6 +47,8 @@ pub mod hostexport;
 pub mod keychain;
 pub mod kbdint;
 pub mod mask;
+pub mod httpredact;
+pub mod nettools;
 pub mod neterr;
 pub mod keymanager;
 pub mod proxyapproval;
@@ -426,6 +428,12 @@ pub fn run() {
             commands::forwarding::export_tunnels,
             commands::forwarding::import_tunnels,
             commands::forwarding::forward_statuses,
+            commands::nettools::net_tcp_check,
+            commands::nettools::net_dns_lookup,
+            commands::nettools::net_http_inspect,
+            commands::nettools::net_tls_inspect,
+            commands::nettools::net_port_check,
+            commands::nettools::net_cancel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
