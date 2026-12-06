@@ -57,6 +57,9 @@ the background.
 ## Port forwarding and SFTP
 
 - [x] **Auto-start rules** when the vault is unlocked.
+- [x] **Network Diagnostics**: TCP, DNS, HTTP and TLS checks and a local port check, with cancellation and redaction.
+- [x] **Local Services**: a read-only HTTP file server and a webhook receiver, loopback only, manual start, stopped on lock and exit.
+- [ ] **Local Services over the network**: HTTPS and a login before a service may listen beyond this computer.
 - [x] **Show hidden files** toggle in SFTP panes.
 
 ## Delivery

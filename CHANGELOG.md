@@ -4,6 +4,13 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## Unreleased
+
+- **New:** **Network Diagnostics** next to Tunnels (the same side-rail entry now has tabs). Check a TCP connection, look up A, AAAA, CNAME, MX, TXT or NS records, send one HTTP request and read the answer, read a server's TLS certificate, or test whether this computer can listen on a port. Each check can be cancelled and copied. The certificate is always verified: an untrusted one is reported as not trusted, with the details the server presented, and the HTTP check refuses it. Authorization, cookie and token values are hidden in what is shown, and only the start of a large body is kept.
+- **New:** **Local Services**: an HTTP file server (read-only downloads from one folder, with an optional listing) and a webhook receiver (answers with a fixed reply and keeps the requests it gets so you can inspect them). They listen on this computer only, never start by themselves, stop when SSHVault locks or closes, and can stop on a timer. The file server serves only files inside the chosen folder: `..`, encoded and backslash spellings, links that lead outside, special files and dot-files (unless allowed) are refused, and any other website cannot reach it through your browser. The receiver hides credential headers and password and token fields, keeps a body preview only if you turn it on, refuses bodies over its limit and more than 20 requests a second, and never runs anything because of a request. To reach a service from another computer, **Share through an SSH tunnel** opens the tunnel form filled in; nothing is created until you save it.
+- **New:** the tunnel form warns when a local bind address such as `0.0.0.0` lets other computers on your network use the tunnel, and says that who can reach a remote forward depends on the SSH server's settings.
+- **Changed:** vaults gain a `local_services` folder for saved service definitions. Older versions of SSHVault ignore it.
+
 ## 0.67.0 - 2026-12-06
 
 - **New:** a built-in shell on Windows. When no WSL, Git Bash, MSYS2 or Cygwin is installed and a `busybox.exe` is next to the app (in a `busybox` folder) or on your PATH, **Built-in shell (BusyBox)** appears in the local shell list, with `ls`, `grep`, `awk` and `sed`. It is never the default. The standard installer does not include BusyBox yet.

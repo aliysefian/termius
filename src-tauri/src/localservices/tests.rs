@@ -550,3 +550,29 @@ async fn forgetting_a_service_drops_its_history() {
     mgr.forget(id);
     assert!(mgr.runtime(id).is_none() && mgr.activity(id).is_empty());
 }
+
+// -- persistence ------------------------------------------------------------------------
+
+#[test]
+fn a_saved_definition_survives_a_reload_and_leaves_other_collections_alone() {
+    use crate::vault::{testutil::new_vault, Base, Collection};
+    let (_dir, v) = new_vault();
+    let host_id = Uuid::new_v4();
+    let host = crate::models::Host { label: "web".into(), hostname: "h".into(), port: 22, group: String::new(), tags: vec![], notes: String::new(), ..Default::default() };
+    v.put(Collection::Hosts, host_id, &host, Base::New).unwrap();
+    let id = Uuid::new_v4();
+    let def = hook_def();
+    v.put(Collection::LocalServices, id, &def, Base::New).unwrap();
+
+    let back = v.get::<LocalServiceDef>(Collection::LocalServices, id).unwrap().data.unwrap();
+    assert_eq!(back, def);
+    assert_eq!(v.list::<LocalServiceDef>(Collection::LocalServices).unwrap().records.len(), 1);
+    // The definition says what to run, not that it is running, and holds no secret to protect.
+    let json = serde_json::to_string(&back).unwrap();
+    assert!(!json.contains("running") && !json.contains("password"));
+    // Other collections are untouched, and the new one lives in its own folder.
+    assert_eq!(v.list::<crate::models::Host>(Collection::Hosts).unwrap().records.len(), 1);
+    assert_eq!(Collection::LocalServices.dir_name(), "local_services");
+    assert!(Collection::from_dir_name("local_services").is_some());
+    assert!(v.root().join("local_services").is_dir());
+}

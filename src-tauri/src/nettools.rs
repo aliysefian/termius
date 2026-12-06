@@ -692,6 +692,136 @@ mod tests {
         assert_eq!(runs.run("b", async { 7 }).await, Some(7));
     }
 
+    // A real self-signed certificate (CN=sshvault.test) ending in 2036, made with openssl.
+    const CERT_2036: &str = "MIIBhjCCASugAwIBAgIUT+0Umr7/cPQUZssNhLUnesn0sCgwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNc3NodmF1bHQudGVzdDAeFw0yNjEwMjgwNTQzNTlaFw0zNjEwMjUwNTQzNTlaMBgxFjAUBgNVBAMMDXNzaHZhdWx0LnRlc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAR6qB7z8q7wfmLHiCPO5+Ie6ZaZN507H2otyWZ+ngh2m25cQVOXFpOVnVz7SWHzUcj4JzwKrugSmB+sb7z+oCNKo1MwUTAdBgNVHQ4EFgQUlfn5Nl3Wy6SeDp1lglvyAtPBEQEwHwYDVR0jBBgwFoAUlfn5Nl3Wy6SeDp1lglvyAtPBEQEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNJADBGAiEAo/GpZaNe1D02u2pNE0GaGQprJ/z3nx1OTnSyLX8muUACIQDKKE/Hodnv14084g3clPaEf/XGt9iIEwUbyn7gcuqrng==";
+
+    #[test]
+    fn a_certificate_is_described_with_its_subject_issuer_dates_and_self_signed_flag() {
+        use base64::{engine::general_purpose::STANDARD as B64, Engine};
+        let der = B64.decode(CERT_2036).unwrap();
+        let c = describe_cert(&der).unwrap();
+        assert_eq!(c.subject, "CN=sshvault.test");
+        assert!(c.self_signed, "subject equals issuer");
+        assert!(c.not_after.starts_with("2036-10-25"), "{}", c.not_after);
+        assert!(c.days_left.unwrap() > 365, "ends in 2036");
+        assert_eq!(c.fingerprint_sha256.len(), 64);
+        assert!(c.dns_names.is_empty());
+        assert!(describe_cert(b"not a certificate").is_none());
+        assert!(describe_cert(&der[..40]).is_none());
+    }
+
+    // -- live: these use the internet, so they run only on request (`--include-ignored`) ------------------------
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_dns_answers_and_reports_a_missing_name() {
+        let ok = dns_lookup("example.com", "A", Duration::from_secs(5)).await.unwrap();
+        assert_eq!(ok.status, "ok", "{ok:?}");
+        assert!(!ok.records.is_empty() && ok.records.iter().all(|r| !r.data.is_empty() && r.name.contains("example.com")), "{ok:?}");
+        let txt = dns_lookup("example.com", "TXT", Duration::from_secs(5)).await.unwrap();
+        assert!(txt.status == "ok" || txt.status == "no_records", "{txt:?}");
+        let ns = dns_lookup("example.com", "NS", Duration::from_secs(5)).await.unwrap();
+        assert_eq!(ns.status, "ok", "{ns:?}");
+        let missing = dns_lookup("this-name-does-not-exist-sshvault.example.com", "A", Duration::from_secs(5)).await.unwrap();
+        assert!(missing.status == "not_found" || missing.status == "no_records", "{missing:?}");
+        assert!(missing.error.is_some());
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_tls_trusts_a_real_certificate() {
+        let good = tls_inspect("example.com", 443, Duration::from_secs(8)).await.unwrap();
+        assert!(good.verified, "{good:?}");
+        assert!(good.protocol.is_some() && !good.chain.is_empty());
+        assert!(good.chain[0].days_left.is_some_and(|d| d > 0), "{good:?}");
+        assert!(good.chain[0].dns_names.iter().any(|n| n.contains("example")), "{:?}", good.chain[0].dns_names);
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_http_validates_tls_and_follows_redirects_only_when_asked() {
+        let ok = http_inspect(spec("https://example.com/".into())).await.unwrap();
+        assert_eq!(ok.status, 200);
+        assert!(ok.body_is_text && !ok.body_preview.is_empty());
+        let no_follow = http_inspect(spec("http://httpbin.org/redirect/1".into())).await;
+        if let Ok(r) = no_follow {
+            assert!((300..400).contains(&r.status) || r.status >= 500, "{r:?}");
+        }
+        let tcp = tcp_check("example.com", 443, Duration::from_secs(5)).await.unwrap();
+        assert!(tcp.connected_to.is_some() && !tcp.addresses.is_empty());
+        let refused = tcp_check("example.com", 81, Duration::from_millis(800)).await.unwrap();
+        assert!(refused.connected_to.is_none() && refused.error.is_some());
+    }
+
+    /// A TLS server on loopback with a freshly made self-signed certificate (names: localhost, 127.0.0.1), or `None`
+    /// when `openssl` is not installed. It accepts handshakes until the returned task is dropped with the runtime.
+    async fn self_signed_server() -> Option<u16> {
+        let dir = std::env::temp_dir().join(format!("sshvault-tls-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).ok()?;
+        let (key, crt) = (dir.join("k.pem"), dir.join("c.pem"));
+        let made = std::process::Command::new("openssl")
+            .args(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "30", "-subj", "/CN=sshvault-local-test", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1", "-keyout"])
+            .arg(&key)
+            .arg("-out")
+            .arg(&crt)
+            .output()
+            .ok()?;
+        if !made.status.success() {
+            return None;
+        }
+        let der = |args: &[&str], input: &std::path::Path| -> Option<Vec<u8>> {
+            let o = std::process::Command::new("openssl").args(args).arg("-in").arg(input).output().ok()?;
+            o.status.success().then_some(o.stdout)
+        };
+        let cert = der(&["x509", "-outform", "DER"], &crt)?;
+        let pkcs8 = der(&["pkcs8", "-topk8", "-nocrypt", "-outform", "DER"], &key)?;
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .ok()?
+            .with_no_client_auth()
+            .with_single_cert(vec![rustls::pki_types::CertificateDer::from(cert)], rustls::pki_types::PrivateKeyDer::try_from(pkcs8).ok()?)
+            .ok()?;
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.ok()?;
+        let port = l.local_addr().ok()?.port();
+        tokio::spawn(async move {
+            while let Ok((s, _)) = l.accept().await {
+                let a = acceptor.clone();
+                tokio::spawn(async move {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    if let Ok(mut tls) = a.accept(s).await {
+                        let mut buf = [0u8; 1024];
+                        let _ = tls.read(&mut buf).await;
+                        let _ = tls.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").await;
+                        let _ = tls.shutdown().await;
+                    }
+                });
+            }
+        });
+        Some(port)
+    }
+
+    #[tokio::test]
+    async fn an_untrusted_certificate_is_shown_but_never_called_trusted_or_skipped() {
+        let Some(port) = self_signed_server().await else {
+            eprintln!("openssl is not installed: skipping");
+            return;
+        };
+        let out = tls_inspect("localhost", port, Duration::from_secs(5)).await.unwrap();
+        assert!(!out.verified, "a self-signed certificate must not be trusted: {out:?}");
+        assert!(out.verify_error.is_some() && out.error.is_none(), "{out:?}");
+        assert!(out.protocol.as_deref().is_some_and(|p| p.contains("1.3") || p.contains("1_3") || p.contains("TLS")), "{:?}", out.protocol);
+        let leaf = &out.chain[0];
+        assert!(leaf.self_signed && leaf.subject.contains("sshvault-local-test"), "{leaf:?}");
+        assert!(leaf.dns_names.iter().any(|n| n == "localhost") && leaf.dns_names.iter().any(|n| n == "127.0.0.1"), "{:?}", leaf.dns_names);
+        assert!(leaf.days_left.is_some_and(|d| (28..=30).contains(&d)), "not expired, but still not trusted: {leaf:?}");
+        // The HTTP inspector verifies too: the same server is refused, never silently accepted.
+        let err = http_inspect(spec(format!("https://localhost:{port}/"))).await.unwrap_err();
+        assert!(!err.is_empty(), "an invalid certificate must fail the request");
+    }
+
+
     #[test]
     fn target_validation() {
         assert!(valid_target("example.com").is_ok() && valid_target("10.0.0.1").is_ok() && valid_target("::1").is_ok());

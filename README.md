@@ -143,6 +143,9 @@ Linux, Windows and macOS · Built with Rust, Tauri, Svelte and xterm.js
   SFTP turned off) and FTP/FTPS with pinned certificates
 - Local, remote and SOCKS tunnels, searchable, with one-click start, stop and
   "open in browser"
+- Network Diagnostics (TCP, DNS, HTTP and TLS checks) and Local Services
+  (a read-only HTTP file server and a webhook receiver that listen on this
+  computer only)
 - Snippets with folders, tags and `{{variables}}`; run them on many hosts and
   compare the output
 - CLI: `sshvault list`, `sshvault connect web-01`,

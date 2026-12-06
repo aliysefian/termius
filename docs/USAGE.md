@@ -1075,6 +1075,35 @@ the vault or quit. Symbolic links are listed, but not followed
 during recursive copies. Transfers appear at the bottom with progress and a
 cancel button.
 
+## Network Diagnostics and Local Services
+
+The side-rail entry **Tunnels** opens a page with three tabs: **Tunnels**, **Network Diagnostics** and **Local Services**. The command palette has "Go to Network Diagnostics" and "Go to Local Services".
+
+### Network Diagnostics
+
+Pick a tool, fill in the form and choose **Run test**. While it works the button becomes **Cancel**. **Copy** puts the result on the clipboard as text.
+
+| Tool | What it tells you |
+|---|---|
+| TCP Check | Which address accepted a connection, and how long it took. A connection only shows that something is listening, not that the service works. |
+| DNS | The records of one type (A, AAAA, CNAME, MX, TXT, NS) with their time to live, and which name servers were used. |
+| HTTP | The status, headers, timing, size and the start of the body of one request (GET, POST, PUT, PATCH, DELETE or HEAD), with your headers, query parameters and body, and optional redirects. |
+| TLS | The server's certificate chain: subject, issuer, dates, names, fingerprint, and whether this computer trusts it. "Not expired" is never shown as "trusted". |
+| Local Port | Whether this computer can listen on an address and port right now. Another program can still take the port before you use it. |
+
+The HTTP tool always checks the certificate, so a site with an invalid one fails instead of being skipped. Authorization, cookie and token values are hidden in what it shows, and only the first 256 KiB of a body is kept.
+
+### Local Services
+
+A service runs inside SSHVault. Saving one does not start it, and nothing starts when SSHVault opens. Every service stops when the vault locks or SSHVault closes, and can stop by itself after a time you choose. Services listen on this computer only (`127.0.0.1`, `::1` or `localhost`).
+
+**Create Service** asks for the type, the settings, shows what the service will and won't do, and then lets you start it.
+
+- **HTTP File Server**: read-only downloads from one folder (choose it with the folder picker). Only files inside the folder are served. Names starting with a dot, such as `.env`, are not shared unless you allow it. There is no upload, rename or delete. Large files are streamed.
+- **Webhook Receiver**: answers a configured endpoint (and `/health`) with a fixed status and body, and keeps the last requests in memory (10 to 500). Select a request to see its method, path, query, headers and body preview. Headers such as Authorization and Cookie, and fields such as `password` and `token`, are hidden. The body is kept only if you tick the option, and only as a preview. Bodies over the limit get `413`, and more than 20 requests a second get `429`. A request never runs a command.
+
+GitHub, GitLab and other outside services cannot reach an address on your computer. To receive their webhooks you need a separate, protected way in. **Share through an SSH tunnel** (on a running service) opens the tunnel form with a remote forward filled in. Who can reach the port on the server depends on that server's settings, and the service itself has no login.
+
 ## Port forwarding
 
 Open the **Tunnels** page. It lists every tunnel with its type, port mapping, host, state and uptime, and the cards at the top count how many are active, stopped and failed. Click a tunnel to see its details beside the list: an **Overview** (state, a picture of the mapping, the route through any bastion, connection health), a **Configuration** tab to edit it, and a **Logs** tab with what the tunnel did (secrets are removed). **Create Tunnel** walks through the type, the details and a review; creating and starting are separate. Tick tunnels to start, stop or delete several at once. **Open SSH Terminal** (in a tunnel's menu) opens a terminal to its host without touching the tunnel: tunnels and terminals are separate connections, so closing one never stops the other. A tunnel that loses its SSH connection is shown as **Failed** with the reason; it doesn't reconnect by itself, so start it again. **Import / Export** moves tunnel definitions (host names and forwarding, no credentials) between computers.
