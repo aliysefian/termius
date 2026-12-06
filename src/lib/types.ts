@@ -1261,3 +1261,126 @@ export interface ContainerLogOptions {
   follow: boolean;
   timestamps: boolean;
 }
+
+// -- Network toolkit and local services ------------------------------------------------
+
+export interface TcpResult {
+  host: string;
+  port: number;
+  addresses: string[];
+  connected_to: string | null;
+  connect_ms: number | null;
+  error: string | null;
+}
+
+export interface DnsResult {
+  name: string;
+  record_type: string;
+  status: "ok" | "no_records" | "not_found" | "error";
+  records: { name: string; ttl: number; data: string }[];
+  resolvers: string[];
+  ms: number;
+  error: string | null;
+}
+
+export interface HttpSpec {
+  method: string;
+  url: string;
+  headers: [string, string][];
+  query: [string, string][];
+  body: string | null;
+  timeout_ms: number;
+  follow_redirects: boolean;
+}
+
+export interface HttpOut {
+  status: number;
+  reason: string;
+  version: string;
+  headers: [string, string][];
+  content_type: string | null;
+  body_preview: string;
+  body_truncated: boolean;
+  size: number;
+  size_capped: boolean;
+  body_is_text: boolean;
+  duration_ms: number;
+  final_url: string;
+  redirected: boolean;
+  request_headers: [string, string][];
+}
+
+export interface CertOut {
+  subject: string;
+  issuer: string;
+  not_before: string;
+  not_after: string;
+  days_left: number | null;
+  dns_names: string[];
+  serial: string;
+  fingerprint_sha256: string;
+  self_signed: boolean;
+}
+
+export interface TlsOut {
+  host: string;
+  port: number;
+  verified: boolean;
+  verify_error: string | null;
+  protocol: string | null;
+  cipher: string | null;
+  chain: CertOut[];
+  error: string | null;
+}
+
+export interface PortOut {
+  address: string;
+  port: number;
+  state: "available" | "in_use" | "permission_denied" | "invalid_address";
+  detail: string;
+}
+
+export type ServiceType = "http_file_server" | "webhook_receiver";
+
+export type ServiceKind =
+  | { type: "http_file_server"; directory: string; listing: boolean; allow_hidden: boolean }
+  | { type: "webhook_receiver"; path: string; capture_body: boolean; max_body_kb: number; response_status: number; response_body: string; history: number };
+
+export type LocalServiceDef = ServiceKind & {
+  name: string;
+  bind_address: string;
+  /** 0 picks a free port each time the service starts. */
+  port: number;
+  expire_minutes: number | null;
+};
+
+export type ServiceStatus = { state: "stopped" | "starting" | "running" | "stopping" } | { state: "failed"; message: string };
+
+export interface ServiceRuntime {
+  status: ServiceStatus;
+  address: string | null;
+  url: string | null;
+  started_ms: number | null;
+  expires_ms: number | null;
+  requests: number;
+  bytes: number;
+  note: string | null;
+}
+
+export interface ServiceEntrySummary {
+  seq: number;
+  at_ms: number;
+  method: string;
+  path: string;
+  status: number;
+  size: number;
+  duration_ms: number;
+  note: string | null;
+}
+
+export interface ServiceEntry extends ServiceEntrySummary {
+  query: string;
+  content_type: string | null;
+  headers: [string, string][];
+  body_preview: string | null;
+}

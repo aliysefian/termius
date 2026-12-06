@@ -37,6 +37,9 @@ export type View =
   | "settings"
   | "changelog";
 
+/** Which tool is open on the Tools page (the page the side rail calls Tunnels). */
+export type ToolsTab = "tunnels" | "diagnostics" | "services";
+
 /** Views that fill the window instead of sitting beside the terminals. */
 export const PAGE_VIEWS: View[] = ["dashboard", "groups", "keys", "knownhosts", "vault", "security-review", "fleet", "infra", "topology", "ops", "tmux", "monitoring", "runbooks", "databases", "containers", "kubernetes", "settings", "changelog", "forwarding"];
 
@@ -188,6 +191,8 @@ export function paneLabel(target: PaneTarget): string {
 
 class UiStore {
   view = $state<View>("hosts");
+  /** The tool shown on the Tools page; kept while you are in a terminal and back. */
+  toolsTab = $state<ToolsTab>("tunnels");
   tabs = $state<Tab[]>([]);
   activeTabId = $state<string | null>(null);
   modal = $state<Modal>(null);

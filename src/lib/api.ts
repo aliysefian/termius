@@ -349,6 +349,32 @@ export const forwards = {
     listen<{ rule_id: Uuid; status: ForwardStatus }>("forward:status", (e) => handler(e.payload)),
 };
 
+/** The network toolkit. Each check has a `runId` so it can be cancelled with `cancel(runId)`. */
+export const netTools = {
+  tcp: (runId: string, host: string, port: number, timeoutMs: number) => invoke<import("./types").TcpResult>("net_tcp_check", { runId, host, port, timeoutMs }),
+  dns: (runId: string, name: string, recordType: string, timeoutMs: number) => invoke<import("./types").DnsResult>("net_dns_lookup", { runId, name, recordType, timeoutMs }),
+  http: (runId: string, spec: import("./types").HttpSpec) => invoke<import("./types").HttpOut>("net_http_inspect", { runId, spec }),
+  tls: (runId: string, host: string, port: number, timeoutMs: number) => invoke<import("./types").TlsOut>("net_tls_inspect", { runId, host, port, timeoutMs }),
+  port: (address: string, port: number) => invoke<import("./types").PortOut>("net_port_check", { address, port }),
+  cancel: (runId: string) => invoke<void>("net_cancel", { runId }),
+};
+
+/** Local services: a saved definition is not a running service. The window names a service by id only. */
+export const localServices = {
+  list: () => invoke<VaultRecord<import("./types").LocalServiceDef>[]>("list_local_services"),
+  save: (id: Uuid | null, baseRev: number | null, def: import("./types").LocalServiceDef) => invoke<VaultRecord<import("./types").LocalServiceDef>>("save_local_service", { id, baseRev, def }),
+  delete: (id: Uuid, baseRev: number | null) => invoke<void>("delete_local_service", { id, baseRev }),
+  start: (id: Uuid) => invoke<void>("local_service_start", { id }),
+  stop: (id: Uuid) => invoke<void>("local_service_stop", { id }),
+  restart: (id: Uuid) => invoke<void>("local_service_restart", { id }),
+  runtimes: () => invoke<Record<Uuid, import("./types").ServiceRuntime>>("local_service_runtimes"),
+  activity: (id: Uuid) => invoke<import("./types").ServiceEntrySummary[]>("local_service_activity", { id }),
+  entry: (id: Uuid, seq: number) => invoke<import("./types").ServiceEntry | null>("local_service_entry", { id, seq }),
+  clear: (id: Uuid) => invoke<void>("local_service_clear", { id }),
+  onStatus: (handler: (e: { id: Uuid; runtime: import("./types").ServiceRuntime }) => void): Promise<UnlistenFn> =>
+    listen<{ id: Uuid; runtime: import("./types").ServiceRuntime }>("localservice:status", (e) => handler(e.payload)),
+};
+
 export type RunOrder = "parallel" | { sequential: { stop_on_failure: boolean } };
 
 /** Why SSHVault closed by itself, if it did. Works while the vault is locked. */

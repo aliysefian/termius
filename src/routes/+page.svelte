@@ -9,7 +9,7 @@
   import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
   import ActivityBar from "$lib/components/ActivityBar.svelte";
   import CreateTunnelDialog from "$lib/components/tunnels/CreateTunnelDialog.svelte";
-  import TunnelsView from "$lib/components/tunnels/TunnelsView.svelte";
+  import ToolsView from "$lib/components/tools/ToolsView.svelte";
   import SftpView from "$lib/components/SftpView.svelte";
   import HostForm from "$lib/components/HostForm.svelte";
   import HostTree from "$lib/components/HostTree.svelte";
@@ -107,7 +107,7 @@
 
   /** The name of the page being shown, for screen readers (pages that draw their own heading say it twice, which is harmless). */
   const VIEW_TITLES: Record<string, string> = {
-    hosts: "Hosts", favorites: "Favorite hosts", fleetlist: "Fleet", keychain: "Credentials", snippets: "Snippets", forwarding: "Tunnels", sftp: "Files", databases: "Databases",
+    hosts: "Hosts", favorites: "Favorite hosts", fleetlist: "Fleet", keychain: "Credentials", snippets: "Snippets", forwarding: "Tunnels, network diagnostics and local services", sftp: "Files", databases: "Databases",
     containers: "Containers", kubernetes: "Kubernetes", ops: "Operations", tmux: "Tmux", monitoring: "Monitoring", runbooks: "Runbooks", fleet: "Fleet", settings: "Settings", keys: "Keys", groups: "Groups and proxies",
     knownhosts: "Known hosts", vault: "Vault", "security-review": "Security review", changelog: "Changelog",
   };
@@ -361,7 +361,7 @@
     {#if ui.view === "dashboard"}
       <DashboardView />
     {:else if ui.view === "forwarding"}
-      <TunnelsView />
+      <ToolsView />
     {:else if ui.view === "settings"}
       <SettingsPanel />
     {:else if ui.view === "keys"}
