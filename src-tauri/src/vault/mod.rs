@@ -170,6 +170,8 @@ pub enum Collection {
     AlertRules,
     /// Where alerts are sent: Telegram, Bale, email. Holds secrets.
     NotifyChannels,
+    /// Local services (HTTP file server, webhook receiver): what to run, never that it is running.
+    LocalServices,
     Settings,
     Devices,
     /// Advisory "open on this device" markers. Not backed up.
@@ -177,7 +179,7 @@ pub enum Collection {
 }
 
 impl Collection {
-    pub const ALL: [Collection; 17] = [
+    pub const ALL: [Collection; 18] = [
         Collection::Hosts,
         Collection::Identities,
         Collection::Snippets,
@@ -192,6 +194,7 @@ impl Collection {
         Collection::Monitors,
         Collection::AlertRules,
         Collection::NotifyChannels,
+        Collection::LocalServices,
         Collection::Settings,
         Collection::Devices,
         Collection::Locks,
@@ -213,6 +216,7 @@ impl Collection {
             Collection::Monitors => "monitors",
             Collection::AlertRules => "alert_rules",
             Collection::NotifyChannels => "notify_channels",
+            Collection::LocalServices => "local_services",
             Collection::Settings => "settings",
             Collection::Devices => "devices",
             Collection::Locks => "locks",

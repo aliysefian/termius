@@ -49,6 +49,7 @@ pub mod kbdint;
 pub mod mask;
 pub mod httpredact;
 pub mod nettools;
+pub mod localservices;
 pub mod neterr;
 pub mod keymanager;
 pub mod proxyapproval;
@@ -434,6 +435,16 @@ pub fn run() {
             commands::nettools::net_tls_inspect,
             commands::nettools::net_port_check,
             commands::nettools::net_cancel,
+            commands::localservices::list_local_services,
+            commands::localservices::save_local_service,
+            commands::localservices::delete_local_service,
+            commands::localservices::local_service_start,
+            commands::localservices::local_service_stop,
+            commands::localservices::local_service_restart,
+            commands::localservices::local_service_runtimes,
+            commands::localservices::local_service_activity,
+            commands::localservices::local_service_entry,
+            commands::localservices::local_service_clear,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

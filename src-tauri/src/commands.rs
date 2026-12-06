@@ -38,6 +38,7 @@ pub use forwarding::*;
 pub mod network;
 pub use network::*;
 pub mod nettools;
+pub mod localservices;
 pub mod editing;
 pub use editing::*;
 pub mod keys;
@@ -135,6 +136,8 @@ pub struct AppState {
     pub forwards: Arc<ForwardManager>,
     /// Network toolkit checks that can be cancelled.
     pub nettools: Arc<crate::nettools::Runs>,
+    /// Local services (file server, webhook receiver) that are running now.
+    pub services: Arc<crate::localservices::ServiceManager>,
     pub runs: Arc<crate::runner::RunManager>,
     pub local: Arc<crate::localpty::LocalManager>,
     /// Remote desktop (RDP) sessions.
@@ -810,6 +813,7 @@ pub async fn close_everything(state: &AppState) {
     state.sftp.close_all().await;
     state.files.close_all().await;
     state.forwards.stop_all();
+    state.services.stop_all();
     state.runs.cancel_all();
     state.local.close_all();
     state.rdp.close_all();
@@ -3101,6 +3105,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         files: Arc::new(crate::files::FileManager::new(sftp)),
         forwards: Arc::new(ForwardManager::new()),
         nettools: Arc::new(crate::nettools::Runs::default()),
+        services: Arc::new(crate::localservices::ServiceManager::new()),
         runs: Arc::new(crate::runner::RunManager::new()),
         local: Arc::new(crate::localpty::LocalManager::new()),
         rdp: Arc::new(crate::rdp::RdpManager::new()),
