@@ -263,35 +263,82 @@ impl Drop for ClosingFile {
     }
 }
 
+/// A request that gets no answer for this long fails; the default (10 s) ended whole transfers on one slow reply.
+const REQUEST_TIMEOUT_SECS: u64 = 60;
+
 pub struct SftpConn {
-    client: Client,
-    sftp: SftpSession,
+    /// How the session was opened, to open it again after the connection drops.
+    target: Target,
+    client: std::sync::RwLock<Arc<Client>>,
+    sftp: std::sync::RwLock<Arc<SftpSession>>,
+    /// One reconnect at a time; the others find it already done.
+    reconnecting: tokio::sync::Mutex<()>,
+}
+
+/// The SFTP subsystem on a new channel of `client`.
+async fn start_sftp(client: &Client) -> Result<SftpSession, SftpError> {
+    let mut channel = client.channel_open_session().await?;
+    channel.request_subsystem(true, "sftp").await?;
+    // The server answers the request before anything else on the channel.
+    loop {
+        match channel.wait().await {
+            Some(russh::ChannelMsg::Success) => break,
+            Some(russh::ChannelMsg::Failure) | Some(russh::ChannelMsg::Close) | None => return Err(SftpError::NoSubsystem),
+            Some(_) => continue,
+        }
+    }
+    let cfg = russh_sftp::client::Config { request_timeout_secs: REQUEST_TIMEOUT_SECS, ..Default::default() };
+    Ok(SftpSession::new_with_config(channel.into_stream(), cfg).await?)
 }
 
 impl SftpConn {
     pub async fn open(target: &Target) -> Result<(Self, Vec<LearnedKey>), SftpError> {
         let (client, learned) = open_client(target, None).await?;
-        let mut channel = client.channel_open_session().await?;
-        channel.request_subsystem(true, "sftp").await?;
-        // The server answers the request before anything else on the channel.
-        loop {
-            match channel.wait().await {
-                Some(russh::ChannelMsg::Success) => break,
-                Some(russh::ChannelMsg::Failure) | Some(russh::ChannelMsg::Close) | None => return Err(SftpError::NoSubsystem),
-                Some(_) => continue,
-            }
+        let sftp = start_sftp(&client).await?;
+        let conn = Self {
+            target: target.clone(),
+            client: std::sync::RwLock::new(Arc::new(client)),
+            sftp: std::sync::RwLock::new(Arc::new(sftp)),
+            reconnecting: tokio::sync::Mutex::new(()),
+        };
+        Ok((conn, learned))
+    }
+
+    fn client(&self) -> Arc<Client> {
+        Arc::clone(&self.client.read().unwrap_or_else(|p| p.into_inner()))
+    }
+
+    fn sftp(&self) -> Arc<SftpSession> {
+        Arc::clone(&self.sftp.read().unwrap_or_else(|p| p.into_inner()))
+    }
+
+    /// Make the session usable again: nothing if it answers, else a new SFTP channel on the same connection, else a
+    /// new connection.
+    pub async fn revive(&self) -> Result<(), SftpError> {
+        let _one = self.reconnecting.lock().await;
+        let alive = |sftp: Arc<SftpSession>| async move { matches!(tokio::time::timeout(std::time::Duration::from_secs(10), sftp.canonicalize(".")).await, Ok(Ok(_))) };
+        if alive(self.sftp()).await {
+            return Ok(());
         }
-        let sftp = SftpSession::new(channel.into_stream()).await?;
-        Ok((Self { client, sftp }, learned))
+        let client = self.client();
+        if let Ok(sftp) = start_sftp(&client).await {
+            *self.sftp.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(sftp);
+            return Ok(());
+        }
+        let (client, _) = open_client(&self.target, None).await?;
+        let sftp = start_sftp(&client).await?;
+        *self.client.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(client);
+        *self.sftp.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(sftp);
+        Ok(())
     }
 
     pub async fn home(&self) -> Result<String, SftpError> {
-        Ok(self.sftp.canonicalize(".").await?)
+        Ok(self.sftp().canonicalize(".").await?)
     }
 
     pub async fn list(&self, dir: &str) -> Result<Vec<FileEntry>, SftpError> {
         let mut out = Vec::new();
-        for entry in self.sftp.read_dir(dir).await? {
+        for entry in self.sftp().read_dir(dir).await? {
             let name = entry.file_name();
             if name == "." || name == ".." {
                 continue;
@@ -301,7 +348,7 @@ impl SftpConn {
             let is_symlink = meta.is_symlink();
             if is_symlink {
                 // Resolve the link target so dirs behind links are navigable.
-                if let Ok(target) = self.sftp.metadata(path.clone()).await {
+                if let Ok(target) = self.sftp().metadata(path.clone()).await {
                     meta = target;
                 }
             }
@@ -325,7 +372,7 @@ impl SftpConn {
 
     pub async fn mkdir(&self, dir: &str, name: &str) -> Result<(), SftpError> {
         validate_name(name)?;
-        Ok(self.sftp.create_dir(remote_join(dir, name)).await?)
+        Ok(self.sftp().create_dir(remote_join(dir, name)).await?)
     }
 
     pub async fn rename(&self, from: &str, new_name: &str) -> Result<(), SftpError> {
@@ -336,26 +383,26 @@ impl SftpConn {
             .map(|(p, _)| if p.is_empty() { "/" } else { p })
             .ok_or_else(|| SftpError::InvalidPath(from.to_string()))?;
         Ok(self
-            .sftp
+            .sftp()
             .rename(from.to_string(), remote_join(parent, new_name))
             .await?)
     }
 
     /// Remove a file, or a directory recursively.
     pub async fn remove(&self, path: &str) -> Result<(), SftpError> {
-        let meta = self.sftp.symlink_metadata(path.to_string()).await?;
+        let meta = self.sftp().symlink_metadata(path.to_string()).await?;
         if !meta.is_dir() {
-            return Ok(self.sftp.remove_file(path.to_string()).await?);
+            return Ok(self.sftp().remove_file(path.to_string()).await?);
         }
         // Iterative post-order walk to avoid async recursion.
         let mut stack = vec![(path.to_string(), false)];
         while let Some((dir, visited)) = stack.pop() {
             if visited {
-                self.sftp.remove_dir(dir).await?;
+                self.sftp().remove_dir(dir).await?;
                 continue;
             }
             stack.push((dir.clone(), true));
-            for entry in self.sftp.read_dir(dir.clone()).await? {
+            for entry in self.sftp().read_dir(dir.clone()).await? {
                 let name = entry.file_name();
                 if name == "." || name == ".." {
                     continue;
@@ -364,7 +411,7 @@ impl SftpConn {
                 if entry.metadata().is_dir() && !entry.metadata().is_symlink() {
                     stack.push((child, false));
                 } else {
-                    self.sftp.remove_file(child).await?;
+                    self.sftp().remove_file(child).await?;
                 }
             }
         }
@@ -373,14 +420,14 @@ impl SftpConn {
 
     /// Change permission bits (`chmod`).
     pub async fn chmod(&self, path: &str, mode: u32) -> Result<(), SftpError> {
-        let mut meta = self.sftp.metadata(path.to_string()).await?;
+        let mut meta = self.sftp().metadata(path.to_string()).await?;
         meta.permissions = Some((meta.permissions.unwrap_or(0) & !0o7777) | (mode & 0o7777));
-        Ok(self.sftp.set_metadata(path.to_string(), meta).await?)
+        Ok(self.sftp().set_metadata(path.to_string(), meta).await?)
     }
 
     /// The first `max` bytes of a file, and whether there was more.
     pub async fn read_head(&self, path: &str, max: usize) -> Result<(Vec<u8>, bool), SftpError> {
-        let mut f = ClosingFile::new(self.sftp.open(path.to_string()).await?);
+        let mut f = ClosingFile::new(self.sftp().open(path.to_string()).await?);
         let mut buf = Vec::with_capacity(max.min(1 << 20));
         (&mut f)
             .take(max as u64 + 1)
@@ -408,7 +455,7 @@ impl SftpConn {
     /// Whole-file write. Uses `create`, which truncates: `SftpSession::write`
     /// does not, and would leave stale bytes after a shorter save.
     pub async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), SftpError> {
-        let mut f = self.sftp.create(path.to_string()).await?;
+        let mut f = self.sftp().create(path.to_string()).await?;
         f.write_all(data).await.map_err(|e| SftpError::Local {
             path: PathBuf::from(path),
             source: e,
@@ -421,8 +468,8 @@ impl SftpConn {
     }
 
     pub async fn close(self) {
-        let _ = self.sftp.close().await;
-        self.client.close().await;
+        let _ = self.sftp().close().await;
+        self.client().close().await;
     }
 }
 
@@ -449,7 +496,7 @@ impl FileBackend for SftpConn {
     async fn stat(&self, path: &str) -> Result<Option<Stat>, SftpError> {
         use russh_sftp::client::error::Error as E;
         use russh_sftp::protocol::StatusCode;
-        match self.sftp.metadata(path.to_string()).await {
+        match self.sftp().metadata(path.to_string()).await {
             Ok(m) => Ok(Some(Stat { is_dir: m.is_dir(), size: if m.is_dir() { 0 } else { m.size.unwrap_or(0) } })),
             Err(E::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(None),
             Err(e) => Err(e.into()),
@@ -473,7 +520,7 @@ impl FileBackend for SftpConn {
     }
 
     async fn read(&self, path: &str, offset: u64) -> Result<Reader, SftpError> {
-        let mut f = ClosingFile::new(self.sftp.open(path.to_string()).await?);
+        let mut f = ClosingFile::new(self.sftp().open(path.to_string()).await?);
         if offset > 0 {
             f.seek(std::io::SeekFrom::Start(offset)).await.map_err(|e| SftpError::Local { path: PathBuf::from(path), source: e })?;
         }
@@ -482,9 +529,9 @@ impl FileBackend for SftpConn {
 
     async fn write(&self, path: &str, offset: u64, _size: u64) -> Result<Writer, SftpError> {
         if offset == 0 {
-            return Ok(Box::new(ClosingFile::new(self.sftp.create(path.to_string()).await?)));
+            return Ok(Box::new(ClosingFile::new(self.sftp().create(path.to_string()).await?)));
         }
-        let mut w = ClosingFile::new(self.sftp.open_with_flags(path.to_string(), russh_sftp::protocol::OpenFlags::WRITE).await?);
+        let mut w = ClosingFile::new(self.sftp().open_with_flags(path.to_string(), russh_sftp::protocol::OpenFlags::WRITE).await?);
         w.seek(std::io::SeekFrom::Start(offset)).await.map_err(|e| SftpError::Local { path: PathBuf::from(path), source: e })?;
         Ok(Box::new(w))
     }
@@ -493,18 +540,26 @@ impl FileBackend for SftpConn {
         // The connection is closed when the session is dropped by its manager.
     }
 
-    fn ssh(&self) -> Option<&Client> {
-        Some(&self.client)
+    fn ssh(&self) -> Option<Arc<Client>> {
+        Some(self.client())
+    }
+
+    async fn reconnect(&self) -> Result<(), SftpError> {
+        self.revive().await
+    }
+
+    fn ordered_writes(&self) -> bool {
+        false
     }
 
     async fn exec(&self, command: &str, stdin: Option<&[u8]>) -> Result<crate::ssh::ExecOutput, SftpError> {
-        Ok(self.client.exec(command, stdin, EXEC_LIMIT, EXEC_MAX_OUTPUT).await?)
+        Ok(self.client().exec(command, stdin, EXEC_LIMIT, EXEC_MAX_OUTPUT).await?)
     }
 
     async fn metadata(&self, path: &str) -> Result<Option<FileEntry>, SftpError> {
         use russh_sftp::client::error::Error as E;
         use russh_sftp::protocol::StatusCode;
-        match self.sftp.metadata(path.to_string()).await {
+        match self.sftp().metadata(path.to_string()).await {
             Ok(m) => Ok(Some(FileEntry {
                 name: remote_basename_owned(path),
                 path: path.to_string(),
@@ -967,7 +1022,7 @@ mod tests {
         let held: Vec<_> = {
             let mut v = Vec::new();
             for _ in 0..40 {
-                match a.sftp.open(dir.path().join("sshd_config").to_string_lossy().into_owned()).await {
+                match a.sftp().open(dir.path().join("sshd_config").to_string_lossy().into_owned()).await {
                     Ok(f) => v.push(f),
                     Err(_) => break,
                 }

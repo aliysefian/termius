@@ -3040,7 +3040,7 @@ pub fn files_transfer_start(
         let sink = ChannelProgress(on_progress);
         let conflict = conflict.unwrap_or_default();
         if remove_source.unwrap_or(false) {
-            files.move_items(&source_id, &dest_id, transfer_id, sources, dest_dir, conflict, &sink).await;
+            files.move_items(&source_id, &dest_id, transfer_id, sources, dest_dir, resume.unwrap_or(false), conflict, &sink).await;
         } else {
             files.transfer(&source_id, &dest_id, transfer_id, sources, dest_dir, resume.unwrap_or(false), conflict, &sink).await;
         }

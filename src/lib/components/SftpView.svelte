@@ -418,11 +418,11 @@
 
   function pct(p: TransferProgress) {
     if (p.state === "done") return 100;
-    if ((p.state === "progress" || p.state === "paused") && p.total_bytes > 0) return Math.min(100, (p.bytes / p.total_bytes) * 100);
+    if ((p.state === "progress" || p.state === "paused" || p.state === "retrying") && p.total_bytes > 0) return Math.min(100, (p.bytes / p.total_bytes) * 100);
     return 0;
   }
 
-  const active = (p: TransferProgress) => p.state === "started" || p.state === "progress" || p.state === "paused";
+  const active = (p: TransferProgress) => p.state === "started" || p.state === "progress" || p.state === "paused" || p.state === "retrying";
   const running = $derived(transfers.filter((t) => active(t.progress)).length);
   /** The queue can be folded to its header to give the file lists the room; a new transfer unfolds it. */
   let transfersOpen = $state(true);
@@ -775,6 +775,8 @@
                   Cancelled
                 {:else if t.progress.state === "paused"}
                   <span class="text-warning">Paused · {formatBytes(t.progress.bytes)} / {formatBytes(t.progress.total_bytes)}</span>
+                {:else if t.progress.state === "retrying"}
+                  <span class="text-warning" title={t.progress.reason}>Connection lost, continuing ({t.progress.attempt}/{t.progress.max}) · {formatBytes(t.progress.bytes)} / {formatBytes(t.progress.total_bytes)}</span>
                 {:else if t.progress.state === "queued"}
                   Queued
                 {:else}

@@ -313,6 +313,7 @@ export type TransferProgress =
   | { state: "started"; total_bytes: number; total_files: number }
   | { state: "progress"; bytes: number; total_bytes: number; files_done: number; total_files: number; current: string }
   | { state: "paused"; bytes: number; total_bytes: number }
+  | { state: "retrying"; bytes: number; total_bytes: number; attempt: number; max: number; reason: string }
   | { state: "done"; bytes: number; files: number }
   | { state: "failed"; message: string }
   | { state: "cancelled" }

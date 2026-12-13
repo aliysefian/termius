@@ -265,16 +265,16 @@ fn now() -> u64 {
 #[async_trait]
 impl FileBackend for ScpConn {
     fn caps(&self) -> Caps {
-        // No continuing a partial file, and the editor save-back is SFTP's.
-        Caps { chmod: true, resume: false, edit: false, ..Caps::files() }
+        // A partial file is continued with `tail -c +N` (download) and `cat >>` (upload); the editor save-back is SFTP's.
+        Caps { chmod: true, edit: false, ..Caps::files() }
     }
 
     async fn home(&self) -> Result<String, FileError> {
         Ok(self.check("pwd").await?.trim().to_string())
     }
 
-    fn ssh(&self) -> Option<&Client> {
-        Some(self.client.as_ref())
+    fn ssh(&self) -> Option<Arc<Client>> {
+        Some(Arc::clone(&self.client))
     }
 
     async fn exec(&self, command: &str, stdin: Option<&[u8]>) -> Result<crate::ssh::ExecOutput, FileError> {
@@ -350,7 +350,9 @@ impl FileBackend for ScpConn {
 
     async fn read(&self, path: &str, offset: u64) -> Result<Reader, FileError> {
         if offset > 0 {
-            return Err(FileError::Unsupported("continuing a partial download"));
+            // Plain bytes from `offset` on; SCP's own framing can't start part-way through.
+            let s = self.open_stream(&format!("tail -c +{} -- {}", offset + 1, shell_quote(path))).await?;
+            return Ok(Box::new(s));
         }
         let mut s = self.open_stream(&format!("scp -f -- {}", shell_quote(path))).await?;
         s.write_all(&[0]).await.map_err(|e| FileError::Backend(e.to_string()))?;
@@ -384,7 +386,26 @@ impl FileBackend for ScpConn {
 
     async fn write(&self, path: &str, offset: u64, size: u64) -> Result<Writer, FileError> {
         if offset > 0 {
-            return Err(FileError::Unsupported("continuing a partial upload"));
+            // Appends only if the file is exactly `offset` bytes long, so a changed file is not extended.
+            let cmd = sh(&format!("[ \"$(wc -c < {p})\" -eq {offset} ] && cat >> {p}", p = shell_quote(path)));
+            let s = self.open_stream(&cmd).await?;
+            let (tx, rx) = tokio::io::duplex(256 * 1024);
+            let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+            tokio::spawn(async move {
+                let mut s = s;
+                let mut rx = rx;
+                let result = async {
+                    let sent = tokio::io::copy(&mut rx, &mut s).await.map_err(|e| e.to_string())?;
+                    s.shutdown().await.map_err(|e| e.to_string())?;
+                    if sent != size - offset {
+                        return Err(format!("the file changed while it was being copied ({sent} of {} bytes)", size - offset));
+                    }
+                    Ok(())
+                }
+                .await;
+                let _ = done_tx.send(result);
+            });
+            return Ok(Box::new(PipeWriter::new(tx, size - offset, done_rx)));
         }
         let parent = self.parent(path).ok_or_else(|| FileError::InvalidPath(path.to_string()))?;
         let name = self.basename(path)?;

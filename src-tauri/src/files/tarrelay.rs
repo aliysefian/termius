@@ -284,7 +284,7 @@ async fn has_tar(client: &Client) -> bool {
 /// Whether both places are reached over SSH and both hosts have a `tar` this can use.
 pub async fn available(src: &dyn FileBackend, dst: &dyn FileBackend) -> bool {
     match (src.ssh(), dst.ssh()) {
-        (Some(a), Some(b)) => has_tar(a).await && has_tar(b).await,
+        (Some(a), Some(b)) => has_tar(&a).await && has_tar(&b).await,
         _ => false,
     }
 }

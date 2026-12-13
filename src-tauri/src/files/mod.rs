@@ -144,8 +144,20 @@ pub trait FileBackend: Send + Sync + 'static {
 
     /// The SSH connection behind this place, if it has one: what lets two such places copy straight to each other
     /// with `tar` instead of one file at a time.
-    fn ssh(&self) -> Option<&crate::ssh::Client> {
+    fn ssh(&self) -> Option<std::sync::Arc<crate::ssh::Client>> {
         None
+    }
+
+    /// Bring the connection back after a network error, so a copy can continue. Nothing to do for places that don't
+    /// hold one (this computer's disk) or that connect per operation.
+    async fn reconnect(&self) -> Result<(), FileError> {
+        Ok(())
+    }
+
+    /// Whether the bytes of a file that arrived before an error are a prefix of it (so its size says where to
+    /// continue). Pipelined writes can leave a gap, and say no.
+    fn ordered_writes(&self) -> bool {
+        true
     }
 
     /// Run a command on the host this place is on (SFTP and SCP: over the SSH connection it already has), feeding
@@ -264,10 +276,10 @@ impl FileManager {
     /// Move `sources` from pane `source_id` into `dest_dir` of pane `dest_id`:
     /// copy, then delete the originals if everything was copied.
     #[allow(clippy::too_many_arguments)]
-    pub async fn move_items(&self, source_id: &str, dest_id: &str, transfer_id: String, sources: Vec<String>, dest_dir: String, conflict: Conflict, sink: &dyn ProgressSink) {
+    pub async fn move_items(&self, source_id: &str, dest_id: &str, transfer_id: String, sources: Vec<String>, dest_dir: String, resume: bool, conflict: Conflict, sink: &dyn ProgressSink) {
         let ends = self.get(source_id).and_then(|s| Ok((s, self.get(dest_id)?)));
         match ends {
-            Ok((src, dst)) => engine::move_items(&self.registry(), transfer_id, &*src, &*dst, &sources, &dest_dir, conflict, sink).await,
+            Ok((src, dst)) => engine::move_items(&self.registry(), transfer_id, &*src, &*dst, &sources, &dest_dir, resume, conflict, sink).await,
             Err(e) => sink.report(TransferProgress::Failed { message: e.to_string() }),
         }
     }
@@ -531,7 +543,7 @@ mod tests {
         let (a, b) = (src_tree(), MemoryBackend::new());
         b.mkdirs("/in");
         let sink = Arc::new(Collect::default());
-        engine::move_items(&TransferRegistry::default(), "m".into(), &a, &b, &["/src".to_string()], "/in", Conflict::Overwrite, &sink).await;
+        engine::move_items(&TransferRegistry::default(), "m".into(), &a, &b, &["/src".to_string()], "/in", false, Conflict::Overwrite, &sink).await;
         assert!(matches!(sink.last(), TransferProgress::Done { files: 3, .. }), "{:?}", sink.last());
         assert!(!a.exists("/src"), "the originals are gone");
         assert!(b.exists("/in/src/sub/deeper/c.txt"));
@@ -544,7 +556,7 @@ mod tests {
         a.put("/s/two.txt", b"2");
         b.put("/d/one.txt", b"already here");
         let sink = Arc::new(Collect::default());
-        engine::move_items(&TransferRegistry::default(), "m".into(), &a, &b, &["/s/one.txt".to_string(), "/s/two.txt".to_string()], "/d", Conflict::Skip, &sink).await;
+        engine::move_items(&TransferRegistry::default(), "m".into(), &a, &b, &["/s/one.txt".to_string(), "/s/two.txt".to_string()], "/d", false, Conflict::Skip, &sink).await;
         assert!(matches!(sink.last(), TransferProgress::Done { files: 1, .. }));
         assert!(a.exists("/s/one.txt") && a.exists("/s/two.txt"), "nothing is deleted when something was left behind");
         assert_eq!(b.get("/d/one.txt").unwrap(), b"already here");
@@ -559,7 +571,7 @@ mod tests {
         b.mkdirs("/d");
         b.refuse.lock().unwrap().push("/d/two.txt".into());
         let sink = Arc::new(Collect::default());
-        engine::move_items(&TransferRegistry::default(), "m".into(), &a, &b, &["/s/one.txt".to_string(), "/s/two.txt".to_string()], "/d", Conflict::Overwrite, &sink).await;
+        engine::move_items(&TransferRegistry::default(), "m".into(), &a, &b, &["/s/one.txt".to_string(), "/s/two.txt".to_string()], "/d", false, Conflict::Overwrite, &sink).await;
         assert!(matches!(sink.last(), TransferProgress::Failed { .. }), "{:?}", sink.last());
         assert!(a.exists("/s/one.txt") && a.exists("/s/two.txt"));
     }

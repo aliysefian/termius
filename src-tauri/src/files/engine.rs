@@ -14,6 +14,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use super::{FileBackend, FileError};
 
 pub const CHUNK: usize = 256 * 1024;
+/// How many times one file is continued after a network error before the transfer fails.
+const MAX_RETRIES: u32 = 5;
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -24,6 +26,8 @@ pub enum TransferProgress {
     Progress { bytes: u64, total_bytes: u64, files_done: u64, total_files: u64, current: String },
     /// Waiting for `resume`. Nothing is transferred meanwhile.
     Paused { bytes: u64, total_bytes: u64 },
+    /// A file hit a network error and is being continued after a pause.
+    Retrying { bytes: u64, total_bytes: u64, attempt: u32, max: u32, reason: String },
     Done { bytes: u64, files: u64 },
     Failed { message: String },
     Cancelled,
@@ -141,6 +145,24 @@ impl Progress<'_> {
             Err(FileError::Cancelled)
         } else {
             Ok(())
+        }
+    }
+    /// Wait `d`, still answering cancel (a pause is honoured by the next `check`).
+    async fn sleep(&self, d: Duration) -> Result<(), FileError> {
+        let end = Instant::now() + d;
+        loop {
+            let woken = self.ctl.wake.notified();
+            if self.ctl.cancel.load(Ordering::SeqCst) {
+                return Err(FileError::Cancelled);
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(());
+            }
+            tokio::select! {
+                _ = woken => {}
+                _ = tokio::time::sleep(left) => {}
+            }
         }
     }
     pub(super) fn add(&mut self, n: u64, current: &str) {
@@ -265,7 +287,8 @@ async fn run(
     // Many small files between two hosts that both speak SSH: one tar stream beats a round trip per file.
     if tar_applicable(src, dst, &plan, sources, dest_dir, resume, conflict).await {
         if let Some((src_dir, entries)) = tar_entries(src, &plan, sources, dest_dir) {
-            super::tarrelay::relay(src.ssh().expect("checked"), dst.ssh().expect("checked"), &src_dir, dest_dir, &entries, &mut p).await?;
+            let (a, b) = (src.ssh().expect("checked"), dst.ssh().expect("checked"));
+            super::tarrelay::relay(&a, &b, &src_dir, dest_dir, &entries, &mut p).await?;
             #[cfg(test)]
             TAR_RELAYS.fetch_add(1, Ordering::SeqCst);
             p.files_done = p.total_files;
@@ -282,34 +305,103 @@ async fn run(
     let mut buf = vec![0u8; CHUNK];
     for (from, to, size) in &plan.files {
         p.check(from).await?;
-        // How much of this file is already at the destination.
-        let have = if can_resume { dst.stat(to).await?.map(|s| s.size).unwrap_or(0) } else { 0 };
-        // Larger than the source means it's a different file: start over.
-        let offset = if have <= *size { have } else { 0 };
-        if can_resume && offset == *size && have == *size {
-            p.add(*size, from);
-            p.files_done += 1;
-            p.emit(from);
-            continue;
-        }
-        p.add(offset, from);
-        let mut r = src.read(from, offset).await?;
-        let mut w = dst.write(to, offset, *size).await?;
+        let base = p.bytes;
+        let mut attempt = 0u32;
         loop {
-            p.check(from).await?;
-            let n = r.read(&mut buf).await.map_err(io_err(from))?;
-            if n == 0 {
-                break;
+            // A retry counts the file again from wherever it can continue.
+            p.bytes = base;
+            let mut reconnect_failed = false;
+            let result = if attempt > 0 {
+                match reconnect_both(src, dst).await {
+                    Ok(()) => copy_one(src, dst, from, to, *size, can_resume, true, &mut p, &mut buf).await,
+                    Err(e) => {
+                        reconnect_failed = true;
+                        Err(e)
+                    }
+                }
+            } else {
+                copy_one(src, dst, from, to, *size, can_resume, false, &mut p, &mut buf).await
+            };
+            match result {
+                Ok(()) => break,
+                Err(e) if attempt < MAX_RETRIES && (reconnect_failed || is_transient(&e)) => {
+                    attempt += 1;
+                    sink.report(TransferProgress::Retrying { bytes: p.bytes, total_bytes: p.total, attempt, max: MAX_RETRIES, reason: e.to_string() });
+                    p.sleep(Duration::from_secs(1 << (attempt - 1).min(4))).await?;
+                }
+                Err(e) => return Err(e),
             }
-            w.write_all(&buf[..n]).await.map_err(io_err(to))?;
-            p.add(n as u64, from);
         }
-        w.flush().await.map_err(io_err(to))?;
-        w.shutdown().await.map_err(io_err(to))?;
         p.files_done += 1;
         p.emit(from);
     }
     Ok(Copied { bytes: p.bytes, files: p.files_done, skipped: plan.skipped })
+}
+
+/// Network trouble that may pass: a stalled or reset connection, not a refusal (permissions, a missing file).
+fn is_transient(e: &FileError) -> bool {
+    use std::io::ErrorKind as K;
+    use russh_sftp::client::error::Error as S;
+    match e {
+        FileError::Sftp(S::Timeout | S::IO(_)) | FileError::Channel(_) => true,
+        FileError::Local { source, .. } => matches!(
+            source.kind(),
+            K::TimedOut | K::ConnectionReset | K::ConnectionAborted | K::BrokenPipe | K::UnexpectedEof | K::NotConnected | K::Other
+        ),
+        _ => false,
+    }
+}
+
+async fn reconnect_both(src: &dyn FileBackend, dst: &dyn FileBackend) -> Result<(), FileError> {
+    src.reconnect().await?;
+    dst.reconnect().await
+}
+
+/// Copy one file from where the destination already has it (when both sides can continue a file).
+#[allow(clippy::too_many_arguments)]
+async fn copy_one(
+    src: &dyn FileBackend,
+    dst: &dyn FileBackend,
+    from: &str,
+    to: &str,
+    size: u64,
+    can_resume: bool,
+    retry: bool,
+    p: &mut Progress<'_>,
+    buf: &mut [u8],
+) -> Result<(), FileError> {
+    // After an error the file is only continued if the destination keeps what it got in order: pipelined SFTP
+    // writes can leave a gap, so those files start over.
+    let can_continue = if retry { src.caps().resume && dst.caps().resume && dst.ordered_writes() } else { can_resume };
+    let have = if can_continue { dst.stat(to).await?.map(|s| s.size).unwrap_or(0) } else { 0 };
+    // Larger than the source means it's a different file: start over.
+    let offset = if have <= size { have } else { 0 };
+    p.add(offset, from);
+    if can_continue && offset == size {
+        p.emit(from);
+        return Ok(());
+    }
+    let mut r = src.read(from, offset).await?;
+    let mut w = dst.write(to, offset, size).await?;
+    let copied: Result<(), FileError> = async {
+        loop {
+            p.check(from).await?;
+            let n = r.read(buf).await.map_err(io_err(from))?;
+            if n == 0 {
+                return Ok(());
+            }
+            w.write_all(&buf[..n]).await.map_err(io_err(to))?;
+            p.add(n as u64, from);
+        }
+    }
+    .await;
+    if copied.is_err() {
+        // What was received reaches the disk, so the next try continues from the true size.
+        let _ = w.flush().await;
+        return copied;
+    }
+    w.flush().await.map_err(io_err(to))?;
+    w.shutdown().await.map_err(io_err(to))
 }
 
 /// Copies made by the tar relay (tests only), to see it was used.
@@ -405,11 +497,12 @@ pub async fn move_items(
     dst: &dyn FileBackend,
     sources: &[String],
     dest_dir: &str,
+    resume: bool,
     conflict: Conflict,
     sink: &dyn ProgressSink,
 ) {
     let ctl = registry.add(&transfer_id);
-    let copied = run(src, dst, sources, dest_dir, false, conflict, sink, &ctl).await;
+    let copied = run(src, dst, sources, dest_dir, resume, conflict, sink, &ctl).await;
     let result = match copied {
         Ok(c) if c.skipped == 0 => remove_all(src, sources).await.map(|()| (c.bytes, c.files)),
         Ok(c) => Ok((c.bytes, c.files)),
