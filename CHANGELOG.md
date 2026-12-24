@@ -4,6 +4,10 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## Unreleased
+
+- **New:** **Sudo password**. A saved SSH host can offer to fill the password when `sudo` asks for it: one click or **Ctrl+Shift+Y** sends it once, and nothing is sent by itself. It is off by default and set per host under **Connection → Sudo password**, using the login password, a separate password or a Keychain password. Accepting sends the password to whatever is asking on that server. Older versions of SSHVault ignore the setting; saving the host in one drops it, which leaves it off.
+
 ## 0.68.0 - 2026-12-13
 
 - **Fixed:** large file transfers no longer fail on one slow reply or a dropped connection. The SFTP request timeout is 60 seconds instead of 10, and after a network error each file is continued from where it stopped, up to 5 times, reconnecting first. The transfer list shows "Connection lost, continuing".
