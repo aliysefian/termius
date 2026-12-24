@@ -46,3 +46,29 @@ MSYS2 or Cygwin is installed. BusyBox is licensed under the GNU GPL v2. It runs
 as a separate program and is not linked into SSHVault. The source is available
 from the project site above and from https://busybox.net/. The binary is fetched
 by `scripts/fetch-busybox.sh` and bundled only when a build passes `--config src-tauri/tauri.busybox.conf.json`; it is not kept in this repository.
+
+## sudo's password prompts
+
+`src-tauri/src/sudofill/prompt.rs` recognises sudo's default password prompt in several languages. The texts are from
+sudo's own translations (`plugins/sudoers/po/*.po`), read at the commit named in `src-tauri/src/sudofill/mod.rs`. Those
+files mark most of them as public domain; the Portuguese ones are under sudo's ISC licence.
+
+```
+Copyright (c) 1994-1996, 1998-2026
+    Todd C. Miller <Todd.Miller@sudo.ws>
+
+Permission to use, copy, modify, and distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
+The labels sudo-rs passes on ("Password:" in each language) are the ones in Linux-PAM's translations (`po/*.po`), read at
+the commit named in the same file.

@@ -49,10 +49,9 @@ pub fn undelete_record(state: State<'_, AppState>, collection: Collection, id: U
             v.put(*c, *i, d, crate::vault::Base::Latest)?;
         }
         v.put(t.collection, t.id, &t.data, crate::vault::Base::Latest)?;
-        for hid in &t.detached_from {
+        for (hid, was) in &t.detached_from {
             if let Ok(Record { data: Some(mut h), rev, .. }) = v.get::<Host>(Collection::Hosts, *hid) {
-                if h.identity_id.is_none() {
-                    h.identity_id = Some(t.id);
+                if crate::hostcreds::reattach_identity(&mut h, t.id, was) {
                     v.put(Collection::Hosts, *hid, &h, crate::vault::Base::Rev(rev))?;
                 }
             }

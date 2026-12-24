@@ -221,7 +221,8 @@ pub fn build(vault: &Vault, opts: &ExportOptions) -> Result<Bundle, ExportError>
             queue.extend(h.jump_host_id);
         }
     }
-    let hosts: Vec<Item<Host>> = chosen.iter().map(|id| Item { id: *id, data: by_id[id].clone() }).collect();
+    // Sudo filling stays behind: an import switches it off, so a password only it uses has no reason to travel.
+    let hosts: Vec<Item<Host>> = chosen.iter().map(|id| Item { id: *id, data: Host { sudo: None, ..by_id[id].clone() } }).collect();
 
     let all_identities: HashMap<Uuid, Identity> = vault.list::<Identity>(Collection::Identities)?.records.into_iter().filter_map(|r| r.data.map(|d| (r.id, d))).collect();
     let all_keys: HashMap<Uuid, SshKey> = vault.list::<SshKey>(Collection::Keys)?.records.into_iter().filter_map(|r| r.data.map(|d| (r.id, d))).collect();
@@ -570,6 +571,8 @@ pub fn apply(vault: &Vault, b: &Bundle, resolutions: &[Resolution]) -> Result<Im
     for p in &adding {
         let mut h = p.host.clone();
         h.label = p.label.clone();
+        // A file never switches on sending a password: that is chosen here, host by host.
+        h.sudo = None;
         h.identity_id = h.identity_id.and_then(|i| identity_map.get(&i).copied());
         h.proxy_id = h.proxy_id.and_then(|i| proxy_map.get(&i).copied());
         h.jump_host_id = match h.jump_host_id {
@@ -628,6 +631,7 @@ pub fn apply(vault: &Vault, b: &Bundle, resolutions: &[Resolution]) -> Result<Im
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::SudoFill;
 
     fn vault() -> (tempfile::TempDir, Vault) {
         let dir = tempfile::TempDir::new().unwrap();
@@ -939,5 +943,54 @@ mod tests {
         let (_d, dst) = vault();
         let p = preview(&dst, &bundle).unwrap();
         assert!(p.notes.iter().any(|n| n.starts_with("2 hosts run a command")), "{:?}", p.notes);
+    }
+
+    // -- sudo filling stays behind -----------------------------------------------------------------
+
+    fn sudo_with(identity_id: Uuid) -> Option<SudoFill> {
+        Some(SudoFill { mode: "ask".into(), identity_id: Some(identity_id) })
+    }
+
+    fn login(label: &str, password: &str, for_host: Option<Uuid>) -> Identity {
+        Identity { label: label.into(), username: "ali".into(), auth: AuthMethod::Password { password: password.into() }, notes: String::new(), for_host, totp: None }
+    }
+
+    #[test]
+    fn an_export_carries_neither_sudo_filling_nor_a_password_only_it_uses() {
+        let (_a, src) = vault();
+        let host_id = Uuid::new_v4();
+        let own = put(&src, Collection::Identities, &login("web (sudo)", "own-sudo-pw", Some(host_id)));
+        let shared = put(&src, Collection::Identities, &login("admin", "keychain-sudo-pw", None));
+        src.put(Collection::Hosts, host_id, &Host { sudo: sudo_with(own), ..host("web", "") }, Base::New).unwrap();
+        put(&src, Collection::Hosts, &Host { sudo: sudo_with(shared), ..host("db", "") });
+        for include_secrets in [true, false] {
+            let b = build(&src, &ExportOptions { include_secrets, group: None }).unwrap();
+            assert_eq!((b.hosts.len(), b.identities.len()), (2, 0));
+            let json = serde_json::to_string(&b).unwrap();
+            assert!(!json.contains("sudo-pw") && !json.contains("\"sudo\":"), "{json}");
+        }
+    }
+
+    #[test]
+    fn an_import_never_switches_sudo_filling_on() {
+        let (host_id, login_id, sudo_only) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let bundle = Bundle {
+            secrets: true,
+            hosts: vec![
+                Item { id: host_id, data: Host { identity_id: Some(login_id), sudo: sudo_with(sudo_only), ..host("web", "") } },
+                Item { id: Uuid::new_v4(), data: Host { identity_id: Some(login_id), sudo: sudo_with(login_id), ..host("db", "") } },
+            ],
+            identities: vec![
+                Item { id: login_id, data: login("deploy", "login-pw", None) },
+                Item { id: sudo_only, data: login("web (sudo)", "sudo-pw", Some(host_id)) },
+            ],
+            ..Default::default()
+        };
+        let (_d, dst) = vault();
+        let r = apply(&dst, &bundle, &[]).unwrap();
+        assert_eq!((r.hosts_added, r.identities_added), (2, 1), "{r:?}");
+        assert!(hosts(&dst).iter().all(|(_, h)| h.sudo.is_none()));
+        let labels: Vec<String> = dst.list::<Identity>(Collection::Identities).unwrap().records.into_iter().filter_map(|r| r.data.map(|i| i.label)).collect();
+        assert_eq!(labels, ["deploy"]);
     }
 }

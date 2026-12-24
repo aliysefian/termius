@@ -167,7 +167,7 @@ async fn ended_how(end: End) -> SessionStatus {
     };
     let (tx, rx) = std_mpsc::channel();
     let manager = Arc::new(SshManager::new());
-    manager.connect("pane".into(), ConnectParams { target, cols: 80, rows: 24 }, Arc::new(Sink(tx))).unwrap();
+    manager.connect("pane".into(), ConnectParams { target, cols: 80, rows: 24, sudo: None }, Arc::new(Sink(tx))).unwrap();
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
