@@ -50,10 +50,6 @@
 
   $effect(() => () => timers.forEach(clearTimeout));
 
-  function usage(id: string) {
-    return vaultStore.hosts.filter((h) => h.data?.identity_id === id).length;
-  }
-
   async function copyPublicKey(id: string) {
     try {
       const info = await api.identities.publicKey(id);
@@ -72,7 +68,7 @@
   }
 
   async function remove(id: string, label: string) {
-    const n = usage(id);
+    const n = vaultStore.identityUsage(id);
     const msg = n ? `Delete "${label}"? ${n} host(s) reference it and will be detached.` : `Delete "${label}"?`;
     if (!await ask(msg)) return;
     await vaultStore.deleteIdentity(id);
@@ -104,7 +100,7 @@
           <div class="min-w-0 flex-1">
             <div class="truncate text-sm">{ownerLabel ?? d.label}</div>
             <div class="truncate text-xs text-fg-muted">
-              {d.username} · {authLabel[d.auth.type]}{ownerLabel ? "" : ` · ${usage(ident.id)} hosts`}
+              {d.username} · {authLabel[d.auth.type]}{ownerLabel ? "" : ` · ${vaultStore.identityUsage(ident.id)} hosts`}
             </div>
           </div>
           <div class="flex {shown[ident.id] ? '' : 'reveal'}">

@@ -18,7 +18,7 @@
   import { ui } from "$lib/stores/ui.svelte";
   import { vaultStore } from "$lib/stores/vault.svelte";
   import { hostMode } from "$lib/completion/policy";
-  import { ENVIRONMENTS, emptyFtp, emptyHost, emptyRdp, emptyVnc, errorMessage, type FtpTls, type Host, type HostCredentials, type InlineAuth, type Uuid } from "$lib/types";
+  import { ENVIRONMENTS, emptyFtp, emptyHost, emptyRdp, emptyVnc, errorMessage, type FtpTls, type Host, type HostCredentials, type InlineAuth, type SudoCredentials, type Uuid } from "$lib/types";
 
   let { id, group }: { id: Uuid | null; group?: string } = $props();
 
@@ -84,11 +84,71 @@
   // Keychain choices: shared identities, plus this host's own if it has one.
   const keychainChoices = $derived(vaultStore.identities.filter((i) => !i.data?.for_host || i.data.for_host === id));
 
+  // -- sudo password -------------------------------------------------------
+
+  type SudoChoice = "login" | "password" | "identity";
+  const savedSudoRef = existing?.sudo?.identity_id;
+  // A password of the host's own, not a Keychain credential. A duplicated host shares the original's.
+  const savedSudo = savedSudoRef && savedSudoRef !== existing?.identity_id ? vaultStore.identityById.get(savedSudoRef)?.data : undefined;
+  const hasSavedSudo = !!savedSudo?.for_host;
+  let sudoOn = $state(existing?.sudo?.mode === "ask");
+  let sudoChoice = $state<SudoChoice>(!savedSudoRef ? "login" : hasSavedSudo ? "password" : "identity");
+  let sudoIdentityId = $state<Uuid | "">(savedSudoRef && !hasSavedSudo ? savedSudoRef : "");
+  // Only what is typed here; the stored password is never loaded into the form.
+  let sudoPassword = $state("");
+  let showSudoPassword = $state(false);
+
+  const isSsh = $derived(!form.protocol || form.protocol === "ssh");
+  /** The login as the form stands, after the group's default; null when it is only asked for at connect. */
+  const sudoLogin = $derived.by(() => {
+    if (mode === "password" || mode === "key") return { user: username.trim(), password: mode === "password" };
+    const ref = mode === "keychain" ? identityId : (vaultStore.groupDefault(form, "default_identity_id") as Uuid | undefined);
+    const ident = ref ? vaultStore.identityById.get(ref)?.data : undefined;
+    return ident ? { user: ident.username, password: ident.auth.type === "password" } : null;
+  });
+  // A separate password is stored under the login's user name, so there has to be one.
+  const sudoOwnAllowed = $derived(!!sudoLogin || hasSavedSudo);
+  const sudoChoiceValid = $derived(sudoChoice === "login" ? !!sudoLogin?.password : sudoChoice === "password" ? sudoOwnAllowed : true);
+  const sudoChoices = $derived(vaultStore.identities.filter((i) => i.data && !i.data.for_host && i.data.auth.type === "password"));
+  const sudoOtherUser = $derived.by(() => {
+    const user = sudoChoice === "identity" && sudoIdentityId ? vaultStore.identityById.get(sudoIdentityId)?.data?.username : undefined;
+    return user !== undefined && sudoLogin && user !== sudoLogin.user ? sudoLogin.user : null;
+  });
+
+  /** The saved password is another account's once the login's user name changes, so it has to be typed again. */
+  const sudoOldUser = $derived(hasSavedSudo && sudoLogin?.user && sudoLogin.user !== savedSudo!.username ? savedSudo!.username : null);
+
+  function setSudo(on: boolean) {
+    sudoOn = on;
+    if (on && !sudoChoiceValid) sudoChoice = sudoLogin?.password ? "login" : sudoOwnAllowed ? "password" : "identity";
+  }
+
+  /** What the section says now; parts that don't matter are left out, so switching on and off again is no change. */
+  const sudoState = () =>
+    JSON.stringify(sudoOn ? [sudoChoice, sudoChoice === "identity" ? sudoIdentityId : "", sudoChoice === "password" ? sudoPassword : ""] : null);
+  const initialSudo = sudoState();
+
+  function sudoCredentials(): SudoCredentials {
+    // Hidden for other protocols and Mosh: whatever is saved stays, unused.
+    if (!isSsh || form.mosh) return { mode: "keep" };
+    if (sudoOn && !sudoChoiceValid) throw new Error("Choose which password to fill for sudo, or switch it off");
+    if (sudoOn && sudoChoice === "password" && !sudoPassword && sudoOldUser !== null) throw new Error(`The saved sudo password is for ${sudoOldUser}. Enter the one for ${sudoLogin!.user}`);
+    if (sudoState() === initialSudo) return { mode: "keep" };
+    if (!sudoOn) return { mode: "off" };
+    if (sudoChoice === "login") return { mode: "login" };
+    if (sudoChoice === "identity") {
+      if (!sudoIdentityId) throw new Error("Choose a Keychain password for sudo");
+      return { mode: "identity", identity_id: sudoIdentityId };
+    }
+    if (!sudoPassword && !hasSavedSudo) throw new Error("Enter the sudo password");
+    return { mode: "password", password: sudoPassword || null };
+  }
+
   // Everything the user can edit, as one string: closing with changes asks first.
   const fingerprint = () =>
     JSON.stringify([
       $state.snapshot(form), tags, envChoice, customEnv, customFields, mode, username, password, keySource, managerKeyId,
-      keyText, keyFile, passphrase, identityId, saveToKeychain, keychainLabel,
+      keyText, keyFile, passphrase, identityId, saveToKeychain, keychainLabel, sudoState(),
     ]);
   const initial = fingerprint();
   const dirty = $derived(fingerprint() !== initial);
@@ -390,8 +450,8 @@
         if (at > 0) custom[line.slice(0, at).trim()] = line.slice(at + 1).trim();
       }
       form.custom = Object.keys(custom).length ? custom : undefined;
-      const out = await vaultStore.saveHostWithCredentials(id, $state.snapshot(form), credentials(), baseRev);
-      password = keyText = passphrase = "";
+      const out = await vaultStore.saveHostWithCredentials(id, $state.snapshot(form), credentials(), baseRev, sudoCredentials());
+      password = keyText = passphrase = sudoPassword = "";
       if (out.public_key) generatedKey = out.public_key;
       else ui.modal = null;
     } catch (err) {
@@ -814,6 +874,84 @@
           {/if}
         {:else}
           <p class="text-sm text-fg-muted">Nothing is saved. You'll be asked for a username and password each time you connect.</p>
+        {/if}
+      </div>
+      {/if}
+
+      {#if isSsh}
+      <div class="rounded-lg border border-line bg-base/40 p-4" data-testid="host-sudo">
+        <label class="mb-2 block text-sm font-semibold" for="h-sudo">Sudo password</label>
+        {#if form.mosh}
+          <p class="text-xs text-fg-muted">
+            Not available with Mosh, which draws the screen itself, so SSHVault can't watch for sudo's prompt. Switch Mosh off to use it.
+          </p>
+        {:else}
+          <div class="space-y-3">
+            <select id="h-sudo" class="input" value={sudoOn ? "ask" : "off"} onchange={(e) => setSudo(e.currentTarget.value === "ask")}>
+              <option value="off">Off</option>
+              <option value="ask">Ask before filling</option>
+            </select>
+            {#if sudoOn}
+              <div>
+                <label class="label" for="h-sudo-source">Password to fill</label>
+                <select
+                  id="h-sudo-source"
+                  class="input"
+                  value={sudoChoiceValid ? sudoChoice : ""}
+                  onchange={(e) => (sudoChoice = e.currentTarget.value as SudoChoice)}
+                  required
+                >
+                  <option value="" disabled>Choose a password…</option>
+                  {#if sudoLogin?.password}<option value="login">The login password</option>{/if}
+                  <option value="password" disabled={!sudoOwnAllowed}>A separate password for this host</option>
+                  <option value="identity">A password from the Keychain</option>
+                </select>
+                {#if !sudoLogin}
+                  <p class="mt-1 text-xs text-fg-muted">A separate password needs a saved login for this host, for its user name.</p>
+                {/if}
+              </div>
+              {#if sudoChoice === "password" && sudoOwnAllowed}
+                <div>
+                  <label class="label" for="h-sudo-pw">Sudo password for this host</label>
+                  <div class="relative">
+                    <input
+                      id="h-sudo-pw"
+                      class="input pr-10"
+                      type={showSudoPassword ? "text" : "password"}
+                      bind:value={sudoPassword}
+                      autocomplete="new-password"
+                      required={!hasSavedSudo || sudoOldUser !== null}
+                      placeholder={hasSavedSudo ? (sudoOldUser === null ? "Saved. Leave empty to keep it." : `The saved one is for ${sudoOldUser}`) : ""}
+                    />
+                    <button
+                      type="button"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 text-fg-muted hover:text-fg"
+                      onclick={() => (showSudoPassword = !showSudoPassword)}
+                      aria-label={showSudoPassword ? "Hide sudo password" : "Show sudo password"}
+                    >
+                      {#if showSudoPassword}<EyeOff size={15} />{:else}<Eye size={15} />{/if}
+                    </button>
+                  </div>
+                </div>
+              {:else if sudoChoice === "identity"}
+                {#if sudoChoices.length === 0}
+                  <p class="text-xs text-fg-muted">The Keychain has no password credentials. Add one under <strong>Credentials</strong>.</p>
+                {:else}
+                  <select class="input" bind:value={sudoIdentityId} required aria-label="Keychain password for sudo">
+                    <option value="" disabled>Choose a credential…</option>
+                    {#each sudoChoices as ident (ident.id)}
+                      <option value={ident.id}>{ident.data!.label} · {ident.data!.username}</option>
+                    {/each}
+                  </select>
+                {/if}
+                {#if sudoOtherUser !== null}
+                  <p class="text-xs text-warning">This credential is for another user. It is only filled when its user name is the login's, {sudoOtherUser}.</p>
+                {/if}
+              {/if}
+              <p class="text-xs text-warning">Accepting the offer sends the password to whatever is asking on that server.</p>
+              <p class="text-xs text-fg-muted">Switching this on applies to the next connection.</p>
+            {/if}
+          </div>
         {/if}
       </div>
       {/if}

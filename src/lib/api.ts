@@ -72,6 +72,9 @@ import type {
   EditEvent,
   RunEvent,
   HostCredentials,
+  SudoCredentials,
+  SudoOffer,
+  SudoOfferEvent,
   GeneratedKey,
   ImportedHost,
   ImportSummary,
@@ -145,12 +148,13 @@ export const hosts = {
   list: () => invoke<VaultRecord<Host>[]>("list_hosts"),
   save: (id: Uuid | null, baseRev: number | null, host: Host) =>
     invoke<VaultRecord<Host>>("save_host", { id, baseRev, host }),
-  saveWithCredentials: (id: Uuid | null, baseRev: number | null, host: Host, credentials: HostCredentials) =>
+  saveWithCredentials: (id: Uuid | null, baseRev: number | null, host: Host, credentials: HostCredentials, sudo: SudoCredentials = { mode: "keep" }) =>
     invoke<{ host: VaultRecord<Host>; public_key: string | null }>("save_host_with_credentials", {
       id,
       baseRev,
       host,
       credentials,
+      sudo,
     }),
   delete: (id: Uuid, baseRev: number | null) => invoke<void>("delete_host", { id, baseRev }),
 };
@@ -211,6 +215,16 @@ export const totp = {
   setEnabled: (enabled: boolean) => invoke<TotpStatus>("totp_set_enabled", { enabled }),
   /** The code a typed secret gives right now, to compare with the authenticator app. */
   preview: (secret: string) => invoke<TotpPreview>("totp_preview", { secret }),
+};
+
+/** Answering a sudo prompt with a saved password. The password goes from the vault to the session, never through here. */
+export const sudoFill = {
+  /** The offer a pane has now, for a window that has just taken the terminal over. */
+  current: (paneId: string) => invoke<SudoOffer | null>("sudo_offer", { paneId }),
+  fill: (paneId: string, offerId: number) => invoke<void>("sudo_fill", { paneId, offerId }),
+  dismiss: (paneId: string, offerId: number) => invoke<void>("sudo_dismiss", { paneId, offerId }),
+  /** Every window hears every event: wrap the handler in `forMe`. */
+  onOffer: (handler: (e: SudoOfferEvent) => void): Promise<UnlistenFn> => listen<SudoOfferEvent>("sudo:offer", (e) => handler(e.payload)),
 };
 
 /** Command-line control (`sshvault list/connect/run`). */

@@ -24,6 +24,7 @@ import {
   type ForwardRule,
   type Health,
   type HostCredentials,
+  type SudoCredentials,
   type ForwardStatus,
   type Host,
   type Identity,
@@ -122,6 +123,11 @@ class VaultStore {
   effectiveIdentity(host: Host | undefined): Uuid | undefined {
     if (!host) return undefined;
     return host.identity_id ?? (this.groupDefault(host, "default_identity_id") as Uuid | undefined);
+  }
+
+  /** How many hosts log in with a credential or fill it for sudo; each host counts once. */
+  identityUsage(id: Uuid): number {
+    return this.hosts.filter((h) => h.data?.identity_id === id || h.data?.sudo?.identity_id === id).length;
   }
 
   /** A host's jump host after group defaults; never itself (a bastion in its own group). */
@@ -404,9 +410,9 @@ class VaultStore {
     return rec!;
   }
   /** Save a host and the credentials from its form; refreshes identities too. */
-  async saveHostWithCredentials(id: Uuid | null, host: Host, credentials: HostCredentials, baseRev?: number | null) {
+  async saveHostWithCredentials(id: Uuid | null, host: Host, credentials: HostCredentials, baseRev?: number | null, sudo?: SudoCredentials) {
     const out = await api.hosts
-      .saveWithCredentials(id, this.#rev(this.hosts, id, baseRev), host, credentials)
+      .saveWithCredentials(id, this.#rev(this.hosts, id, baseRev), host, credentials, sudo)
       .catch((e) => this.#onConflict(e));
     upsert(this.hosts, out!.host, out!.host.id);
     [this.identities, this.keys] = await Promise.all([api.identities.list(), api.keys.list()]);
@@ -465,7 +471,11 @@ class VaultStore {
     upsert(this.identities, null, id);
     this.#offerUndo("identities", id, `"${label}"`);
     // Backend detached this identity from hosts; mirror that locally.
-    for (const h of this.hosts) if (h.data?.identity_id === id) h.data.identity_id = undefined;
+    for (const h of this.hosts) {
+      if (h.data?.identity_id === id) h.data.identity_id = undefined;
+      // Off, not just without its credential: that would mean the login password instead.
+      if (h.data?.sudo?.identity_id === id) h.data.sudo = undefined;
+    }
   }
 
   async saveSnippet(id: Uuid | null, snippet: Snippet, baseRev?: number | null) {
