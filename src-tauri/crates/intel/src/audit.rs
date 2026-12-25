@@ -21,6 +21,11 @@ pub enum Event {
     ModelsListed,
     AiEnabled,
     AiDisabled,
+    McpSessionRequested,
+    McpSessionApproved,
+    McpSessionRevoked,
+    McpToolCall,
+    McpRefused,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -42,11 +47,16 @@ pub struct Entry {
     pub input_tokens: Option<u64>,
     #[serde(default)]
     pub output_tokens: Option<u64>,
+    #[serde(default)]
+    pub session: Option<Uuid>,
+    /// A name from the tool registry, never text a client sent.
+    #[serde(default)]
+    pub tool: Option<String>,
 }
 
 impl Entry {
     pub fn new(at_ms: u64, event: Event) -> Self {
-        Self { at_ms, event, provider_id: None, model: None, reason: None, hosts: 0, duration_ms: 0, input_tokens: None, output_tokens: None }
+        Self { at_ms, event, provider_id: None, model: None, reason: None, hosts: 0, duration_ms: 0, input_tokens: None, output_tokens: None, session: None, tool: None }
     }
 }
 

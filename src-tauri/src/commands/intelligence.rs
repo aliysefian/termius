@@ -21,14 +21,14 @@ use crate::models::{Host, HostGroup, Identity};
 const MAX_PROVIDERS: usize = 30;
 
 /// A terminal window that was detached has no business here.
-fn guard(state: &AppState, window: &WebviewWindow) -> ApiResult<()> {
+pub(super) fn guard(state: &AppState, window: &WebviewWindow) -> ApiResult<()> {
     if window.label() != crate::terminals::MAIN {
         return Err(ApiError::new("forbidden", "Intelligence is only available in the main window."));
     }
     Ok(state.session.with_vault(|_| Ok(()))?)
 }
 
-fn now_ms() -> u64 {
+pub(super) fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
@@ -41,7 +41,7 @@ fn io(e: std::io::Error) -> ApiError {
 }
 
 /// An audit record that cannot be written must not hide what happened, so the error is dropped.
-fn record(state: &AppState, entry: Entry) {
+pub(super) fn record(state: &AppState, entry: Entry) {
     let _ = state.intel.audit.append(entry, state.intel.settings().audit_retention_days);
 }
 
@@ -106,7 +106,7 @@ pub async fn intel_collect(state: State<'_, AppState>, window: WebviewWindow, ho
 }
 
 /// The open vault's id and key, to seal the snapshot history.
-fn vault_key(state: &AppState) -> ApiResult<(Uuid, crate::crypto::MasterKey)> {
+pub(super) fn vault_key(state: &AppState) -> ApiResult<(Uuid, crate::crypto::MasterKey)> {
     Ok(state.session.with_vault(|v| Ok((v.vault_id(), v.master_key().clone())))?)
 }
 
@@ -280,13 +280,15 @@ fn accept(mut new: Settings, old: &Settings) -> ApiResult<Settings> {
 }
 
 #[tauri::command]
-pub async fn intel_settings_save(state: State<'_, AppState>, window: WebviewWindow, settings: Settings) -> ApiResult<SettingsView> {
+pub async fn intel_settings_save(app: AppHandle, state: State<'_, AppState>, window: WebviewWindow, settings: Settings) -> ApiResult<SettingsView> {
     guard(&state, &window)?;
     let old = state.intel.settings();
     let new = accept(settings, &old)?;
     let (was_on, is_on) = (old.ai_enabled, new.ai_enabled);
     let removed: Vec<Uuid> = old.providers.iter().map(|p| p.id).filter(|id| new.profile(*id).is_none()).collect();
     state.intel.store(new).map_err(io)?;
+    // Switching MCP, AI or external AI off stops the listener and revokes every session now.
+    super::intelligence_mcp::sync(&app, &state);
     // Anything prepared or running was allowed under the old settings.
     state.intel.gateway.revoke_prepared();
     for id in removed {

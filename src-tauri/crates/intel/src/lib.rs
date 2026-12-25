@@ -10,8 +10,10 @@
 //! * [`screen`]: what a person types is checked before it may be sent.
 //! * [`gateway`]: prepare, show, approve, send. The bytes shown are the bytes sent.
 //! * [`providers`] and [`destination`]: request formats and where they may go.
+//! * [`mcp`]: the read-only tools an approved external MCP client may call.
 //!
-//! The crate has no tools, no command execution and no way to call back into the application: a model's answer is text.
+//! The crate has no command execution and no way to call back into the application: a model's answer is text, and the MCP
+//! tools only read what they are handed.
 
 pub mod audit;
 pub mod contract;
@@ -19,6 +21,7 @@ pub mod destination;
 pub mod gateway;
 pub mod history;
 pub mod identity;
+pub mod mcp;
 pub mod providers;
 pub mod rules;
 pub mod screen;

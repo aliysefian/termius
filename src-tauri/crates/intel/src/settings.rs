@@ -140,12 +140,15 @@ pub struct Settings {
     /// Minutes between checks of the monitored hosts while the app is open and unlocked; 0 is off.
     pub monitor_interval_minutes: u32,
     pub monitored_hosts: Vec<Uuid>,
+    /// Let an external MCP client on this computer ask. Each session still needs approval.
+    pub mcp_enabled: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             ai_enabled: false,
+            mcp_enabled: false,
             external_ai_enabled: false,
             intelligence_enabled: true,
             providers: Vec::new(),

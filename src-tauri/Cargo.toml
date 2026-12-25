@@ -7,9 +7,9 @@ license = "MIT"
 edition = "2021"
 
 [workspace]
-members = ["crates/intel"]
-# `cargo test` and `cargo clippy` here cover both.
-default-members = [".", "crates/intel"]
+members = ["crates/intel", "crates/mcp"]
+# `cargo test` and `cargo clippy` here cover all three.
+default-members = [".", "crates/intel", "crates/mcp"]
 exclude = ["vendor"]
 
 [lib]
@@ -23,6 +23,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # Infrastructure intelligence and the AI boundary. It does not depend on this crate, so it cannot reach the vault.
+sshvault-mcp = { path = "crates/mcp" }
 sshvault-intel = { path = "crates/intel" }
 encoding_rs = "0.8"
 des = "0.9"

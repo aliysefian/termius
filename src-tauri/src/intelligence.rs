@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use sshvault_intel::mcp::Sessions;
 use sshvault_intel::audit::AuditLog;
 use sshvault_intel::gateway::Gateway;
 use sshvault_intel::history::History;
@@ -88,6 +89,9 @@ pub struct Intelligence {
     pub collected: Mutex<HashMap<Uuid, Collected>>,
     /// The open vault's snapshots, once read. Forgotten on lock.
     history: Mutex<Option<(Uuid, History)>>,
+    /// External MCP clients: the open sessions, and the listener while MCP is on and the vault open.
+    pub sessions: Mutex<Sessions>,
+    pub mcp: Mutex<Option<crate::intel_mcp::Server>>,
 }
 
 impl Intelligence {
@@ -97,7 +101,7 @@ impl Intelligence {
 
     pub fn with_secrets(config_dir: &Path, secrets: Arc<dyn SecretStore>) -> Self {
         let dir = config_dir.join("intelligence");
-        Self { settings: Mutex::new(Settings::load(&dir)), gateway: Arc::new(Gateway::new(secrets)), audit: AuditLog::new(&dir), collected: Mutex::default(), history: Mutex::default(), dir }
+        Self { settings: Mutex::new(Settings::load(&dir)), gateway: Arc::new(Gateway::new(secrets)), audit: AuditLog::new(&dir), collected: Mutex::default(), history: Mutex::default(), sessions: Mutex::default(), mcp: Mutex::default(), dir }
     }
 
     pub fn settings(&self) -> Settings {
@@ -113,9 +117,16 @@ impl Intelligence {
 
     /// The vault locked: cancel any request and forget everything read from hosts and every reference.
     pub fn lock(&self) {
+        self.stop_mcp();
         self.gateway.revoke_all();
         self.collected.lock().unwrap_or_else(|p| p.into_inner()).clear();
         *self.history.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    /// Stop listening, drop every connection and forget every approval.
+    pub fn stop_mcp(&self) {
+        *self.mcp.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        self.sessions.lock().unwrap_or_else(|p| p.into_inner()).revoke_all();
     }
 
     fn history_path(&self, vault: Uuid) -> std::path::PathBuf {

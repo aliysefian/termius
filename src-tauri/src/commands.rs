@@ -34,6 +34,7 @@ pub use containers::*;
 pub mod databases;
 
 pub mod intelligence;
+pub mod intelligence_mcp;
 pub use databases::*;
 pub mod forwarding;
 pub use forwarding::*;
@@ -3186,8 +3187,9 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     tauri::async_runtime::spawn(async move {
         let mut last = None;
         loop {
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             if let Some(state) = handle.try_state::<AppState>() {
+                intelligence_mcp::sync(&handle, &state);
                 intelligence::background(&state, &mut last).await;
             }
         }

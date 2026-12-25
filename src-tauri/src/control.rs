@@ -297,7 +297,7 @@ pub fn socket_dir() -> PathBuf {
 /// Refuse a socket folder someone else owns or can write to: in a shared
 /// temp dir another user could have created it first.
 #[cfg(unix)]
-fn check_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn check_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
     use std::os::unix::fs::MetadataExt;
     crate::vault::atomic::create_private_dir(dir)?;
     let meta = std::fs::symlink_metadata(dir)?;

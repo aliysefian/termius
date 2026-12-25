@@ -29,6 +29,7 @@ pub mod diagnose;
 pub mod exportfile;
 pub mod fileedit;
 pub mod idle;
+pub mod intel_mcp;
 pub mod intel_workloads;
 pub mod intelligence;
 pub mod csvimport;
@@ -461,6 +462,9 @@ pub fn run() {
             commands::intelligence::intel_cancel,
             commands::intelligence::intel_audit,
             commands::intelligence::intel_audit_clear,
+            commands::intelligence_mcp::intel_mcp_status,
+            commands::intelligence_mcp::intel_mcp_approve,
+            commands::intelligence_mcp::intel_mcp_revoke,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
