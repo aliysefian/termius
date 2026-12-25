@@ -97,6 +97,10 @@ pub struct Shared {
     pub memory: bool,
     pub disk: bool,
     pub load: bool,
+    #[serde(default)]
+    pub containers: bool,
+    #[serde(default)]
+    pub services: bool,
     pub findings: bool,
 }
 
@@ -107,6 +111,8 @@ impl Shared {
             Category::Memory => self.memory,
             Category::Disk => self.disk,
             Category::Load => self.load,
+            Category::Containers => self.containers,
+            Category::Services => self.services,
             Category::Availability => true,
         }
     }
@@ -139,7 +145,7 @@ impl Default for Settings {
             providers: Vec::new(),
             default_provider: None,
             privacy_profile: PrivacyProfile::Strict,
-            custom_shared: Shared { cpu: false, memory: false, disk: false, load: false, findings: true },
+            custom_shared: Shared { cpu: false, memory: false, disk: false, load: false, containers: false, services: false, findings: true },
             allow_free_text: false,
             approve_every_request: true,
             requests_per_minute: 6,
@@ -154,7 +160,7 @@ impl Settings {
     pub fn shared(&self) -> Shared {
         match self.privacy_profile {
             PrivacyProfile::Custom => self.custom_shared,
-            PrivacyProfile::Strict | PrivacyProfile::InfrastructureHealth => Shared { cpu: true, memory: true, disk: true, load: true, findings: true },
+            PrivacyProfile::Strict | PrivacyProfile::InfrastructureHealth => Shared { cpu: true, memory: true, disk: true, load: true, containers: true, services: true, findings: true },
         }
     }
 

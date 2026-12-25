@@ -1,9 +1,9 @@
 //! Deterministic health analysis. No model is involved: the same figures always give the same findings and score.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Whether the figures could be read.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Reading {
     Ok,
     /// The host did not answer, or the collection failed.
@@ -14,8 +14,18 @@ pub enum Reading {
     NotCollected,
 }
 
+/// How many containers or services there are and how they are doing. `failing` is unhealthy containers, failed units.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Counts {
+    pub total: u32,
+    pub running: u32,
+    pub failing: u32,
+    pub restarting: u32,
+}
+
 /// What the application knows about a host, **numbers only**. Nothing a server can put text into has a place here.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct HostFacts {
     pub reading: Reading,
     pub cpu_pct: Option<f64>,
@@ -27,6 +37,8 @@ pub struct HostFacts {
     pub load_per_cpu_pct: Option<f64>,
     pub iowait_pct: Option<f64>,
     pub cpu_temp_c: Option<f64>,
+    pub containers: Option<Counts>,
+    pub services: Option<Counts>,
     /// How long ago the figures were taken.
     pub age_secs: u64,
 }
@@ -56,6 +68,8 @@ pub enum Category {
     Disk,
     Load,
     Temperature,
+    Containers,
+    Services,
     Availability,
 }
 
@@ -70,6 +84,10 @@ pub enum RuleId {
     LoadHigh,
     IoWaitHigh,
     CpuHot,
+    ContainerUnhealthy,
+    ContainerRestarting,
+    ServiceFailed,
+    ServiceRestarting,
 }
 
 impl RuleId {
@@ -81,6 +99,8 @@ impl RuleId {
             Self::DiskFull => Category::Disk,
             Self::LoadHigh | Self::IoWaitHigh => Category::Load,
             Self::CpuHot => Category::Temperature,
+            Self::ContainerUnhealthy | Self::ContainerRestarting => Category::Containers,
+            Self::ServiceFailed | Self::ServiceRestarting => Category::Services,
         }
     }
 
@@ -95,6 +115,10 @@ impl RuleId {
             Self::LoadHigh => "Compare load with CPU and disk activity to see what the queue is waiting on.",
             Self::IoWaitHigh => "Check disk activity and the health of the storage device.",
             Self::CpuHot => "Check cooling, fan speed and sustained CPU load.",
+            Self::ContainerUnhealthy => "Open Containers for this host and read the failing health check.",
+            Self::ContainerRestarting => "Read the restarting container's logs for why it exits.",
+            Self::ServiceFailed => "Open Ops, Services for this host and read the failed unit's journal.",
+            Self::ServiceRestarting => "Read the journal of the unit that keeps restarting.",
         }
     }
 }
@@ -128,7 +152,8 @@ pub fn assess(f: &HostFacts) -> Assessment {
         Reading::Unsupported | Reading::NotCollected => return Assessment { status: HealthStatus::Unknown, score: None, findings: Vec::new() },
         Reading::Ok => {}
     }
-    let checks: [Check; 7] = [
+    let n = |v: Option<Counts>, pick: fn(Counts) -> u32| v.map(|c| f64::from(pick(c)));
+    let checks: [Check; 11] = [
         (RuleId::CpuHigh, f.cpu_pct, 90.0, Some(98.0)),
         (RuleId::MemoryHigh, f.memory_pct, 85.0, Some(95.0)),
         (RuleId::SwapHigh, f.swap_pct, 50.0, None),
@@ -136,6 +161,10 @@ pub fn assess(f: &HostFacts) -> Assessment {
         (RuleId::LoadHigh, f.load_per_cpu_pct, 150.0, Some(300.0)),
         (RuleId::IoWaitHigh, f.iowait_pct, 20.0, None),
         (RuleId::CpuHot, f.cpu_temp_c, 85.0, Some(95.0)),
+        (RuleId::ContainerUnhealthy, n(f.containers, |c| c.failing), 1.0, None),
+        (RuleId::ContainerRestarting, n(f.containers, |c| c.restarting), 1.0, None),
+        (RuleId::ServiceFailed, n(f.services, |c| c.failing), 1.0, Some(5.0)),
+        (RuleId::ServiceRestarting, n(f.services, |c| c.restarting), 1.0, None),
     ];
     let measured = checks.iter().any(|c| c.1.is_some_and(f64::is_finite));
     let findings: Vec<Finding> = checks

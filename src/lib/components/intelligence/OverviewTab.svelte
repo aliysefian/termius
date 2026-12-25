@@ -9,7 +9,7 @@
   const name = (id: string) => vaultStore.hostById.get(id)?.data?.label ?? "Removed host";
   const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v)}%`);
   const COLOR: Record<HealthStatus, string> = { healthy: "text-success", warning: "text-warning", critical: "text-danger", offline: "text-danger", unknown: "text-fg-muted" };
-  const RULES: Record<string, string> = { host_unreachable: "Could not be read", cpu_high: "High CPU", memory_high: "High memory", swap_high: "Swap in use", disk_full: "Disk filling up", load_high: "High load", io_wait_high: "Waiting on disk", cpu_hot: "CPU running hot" };
+  const RULES: Record<string, string> = { host_unreachable: "Could not be read", cpu_high: "High CPU", memory_high: "High memory", swap_high: "Swap in use", disk_full: "Disk filling up", load_high: "High load", io_wait_high: "Waiting on disk", cpu_hot: "CPU running hot", container_unhealthy: "Unhealthy containers", container_restarting: "Containers restarting", service_failed: "Failed services", service_restarting: "Services restarting" };
   const all = $derived(hosts.length > 0 && hosts.every((h) => intelligence.selected.includes(h.id)));
 </script>
 
@@ -21,7 +21,7 @@
       {intelligence.collecting ? "Checking…" : `Check ${intelligence.selected.length || ""} selected`}
     </button>
   </div>
-  <p class="mt-1 text-xs text-fg-muted">Reads each host once over SSH with the same read-only script as host monitoring. Nothing runs in the background, and nothing is sent to an AI provider.</p>
+  <p class="mt-1 text-xs text-fg-muted">Reads each host over SSH with fixed read-only commands: host figures, then container and service counts. Nothing runs in the background, and nothing is sent to an AI provider.</p>
   {#if !intelligence.settings?.intelligence_enabled}<p class="mt-2 text-xs text-warning">Infrastructure Intelligence is switched off under Privacy.</p>{/if}
   <div class="mt-3 grid max-h-48 grid-cols-3 gap-1 overflow-auto max-md:grid-cols-2">
     {#each hosts as h (h.id)}
@@ -46,6 +46,12 @@
           {#if r.assessment.score !== null}<span class="text-xs tabular-nums text-fg-muted">score {r.assessment.score}/100</span>{/if}
           <span class="ml-auto text-xs tabular-nums text-fg-muted">CPU {pct(r.facts.cpu)} · memory {pct(r.facts.memory)} · fullest disk {pct(r.facts.disk)} · {new Date(r.collected_at_ms).toLocaleTimeString()}</span>
         </div>
+        {#if r.facts.containers || r.facts.services}
+          <p class="mt-1 text-xs tabular-nums text-fg-muted">
+            {#if r.facts.containers}Containers: {r.facts.containers.running} of {r.facts.containers.total} running, {r.facts.containers.failing} unhealthy. {/if}
+            {#if r.facts.services}Services: {r.facts.services.running} running, {r.facts.services.failing} failed.{/if}
+          </p>
+        {/if}
         {#if r.error}<p class="mt-1 text-xs text-danger">{r.error}</p>{/if}
         {#each r.assessment.findings as f, i (f.rule)}
           <p class="mt-2 text-sm">

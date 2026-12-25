@@ -6,7 +6,7 @@
   const save = (change: (s: Settings) => void) => void intelligence.save(change);
   const PROFILES: { id: PrivacyProfile; label: string; text: string }[] = [
     { id: "strict", label: "Strict", text: "Host status and which rules fired. No figures." },
-    { id: "infrastructure_health", label: "Infrastructure Health", text: "Also CPU, memory, disk and load, rounded to 5%." },
+    { id: "infrastructure_health", label: "Infrastructure Health", text: "Also CPU, memory, disk and load rounded to 5%, and container and service counts." },
     { id: "custom", label: "Custom Restricted", text: "Choose among the same categories." },
   ];
   const SHARED: { key: SharedKey; label: string }[] = [
@@ -14,6 +14,8 @@
     { key: "memory", label: "Memory and swap" },
     { key: "disk", label: "Disk use" },
     { key: "load", label: "Load" },
+    { key: "containers", label: "Container counts" },
+    { key: "services", label: "Service counts" },
     { key: "findings", label: "Rule findings" },
   ];
   type Flag = "intelligence_enabled" | "ai_enabled" | "external_ai_enabled" | "approve_every_request" | "allow_free_text";

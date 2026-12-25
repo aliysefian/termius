@@ -21,7 +21,14 @@ export interface Profile {
   reviewed: boolean;
 }
 
-export type SharedKey = "cpu" | "memory" | "disk" | "load" | "findings";
+export type SharedKey = "cpu" | "memory" | "disk" | "load" | "containers" | "services" | "findings";
+
+export interface Counts {
+  total: number;
+  running: number;
+  failing: number;
+  restarting: number;
+}
 
 export interface Settings {
   ai_enabled: boolean;
@@ -48,7 +55,7 @@ export type HealthStatus = "healthy" | "warning" | "critical" | "offline" | "unk
 export interface HostReport {
   host_id: string;
   collected_at_ms: number;
-  facts: { cpu: number | null; memory: number | null; disk: number | null };
+  facts: { cpu: number | null; memory: number | null; disk: number | null; containers: Counts | null; services: Counts | null };
   assessment: { status: HealthStatus; score: number | null; findings: { rule: string; severity: "warning" | "critical"; observed: number | null; threshold: number | null }[] };
   investigations: string[];
   error: string | null;

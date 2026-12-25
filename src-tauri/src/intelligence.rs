@@ -61,6 +61,7 @@ pub fn facts(s: &Sample, age_secs: u64) -> HostFacts {
         iowait_pct: s.cpu.as_ref().and_then(|c| c.iowait_pct),
         cpu_temp_c: s.cpu_temperature(),
         age_secs,
+        ..Default::default()
     }
 }
 

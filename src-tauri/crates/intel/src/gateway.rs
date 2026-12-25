@@ -346,7 +346,7 @@ impl Gateway {
         let url = destination.completion_url(&profile.model, profile.streaming)?;
 
         let mut categories = vec!["host status"];
-        for (on, name) in [(shared.cpu, "CPU"), (shared.memory, "memory"), (shared.disk, "disk"), (shared.load, "load")] {
+        for (on, name) in [(shared.cpu, "CPU"), (shared.memory, "memory"), (shared.disk, "disk"), (shared.load, "load"), (shared.containers, "container counts"), (shared.services, "service counts")] {
             if on && settings.figures() {
                 categories.push(name);
             }

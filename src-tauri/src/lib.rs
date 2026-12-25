@@ -29,6 +29,7 @@ pub mod diagnose;
 pub mod exportfile;
 pub mod fileedit;
 pub mod idle;
+pub mod intel_workloads;
 pub mod intelligence;
 pub mod csvimport;
 pub mod db;

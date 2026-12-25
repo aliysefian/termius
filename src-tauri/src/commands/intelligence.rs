@@ -13,7 +13,8 @@ use tauri::WebviewWindow;
 use zeroize::Zeroizing;
 
 use super::*;
-use crate::hostmetrics::manager::MetricsError;
+use crate::hostmetrics::manager::{HostExec, MetricsError};
+use crate::intel_workloads;
 use crate::intelligence::{facts, Collected};
 use crate::models::{Host, HostGroup, Identity};
 
@@ -61,6 +62,8 @@ pub struct Figures {
     cpu: Option<f64>,
     memory: Option<f64>,
     disk: Option<f64>,
+    containers: Option<sshvault_intel::rules::Counts>,
+    services: Option<sshvault_intel::rules::Counts>,
 }
 
 fn report(host_id: Uuid, c: &Collected) -> HostReport {
@@ -68,7 +71,7 @@ fn report(host_id: Uuid, c: &Collected) -> HostReport {
     HostReport {
         host_id,
         collected_at_ms: c.at_ms,
-        facts: Figures { cpu: c.facts.cpu_pct, memory: c.facts.memory_pct, disk: c.facts.disk_pct },
+        facts: Figures { cpu: c.facts.cpu_pct, memory: c.facts.memory_pct, disk: c.facts.disk_pct, containers: c.facts.containers, services: c.facts.services },
         investigations: assessment.findings.iter().map(|f| f.rule.investigation()).collect(),
         assessment,
         error: c.error.clone(),
@@ -100,16 +103,31 @@ pub async fn intel_collect(state: State<'_, AppState>, window: WebviewWindow, ho
     }
     let mut tasks = tokio::task::JoinSet::new();
     for id in host_ids {
-        let metrics = Arc::clone(&state.hostmetrics);
-        tasks.spawn(async move { (id, metrics.sample(id, std::time::Duration::from_secs(10)).await) });
+        let (metrics, host) = (Arc::clone(&state.hostmetrics), Arc::clone(&state.alert_host));
+        tasks.spawn(async move {
+            let sample = metrics.sample(id, std::time::Duration::from_secs(10)).await;
+            // Only asked of a host that just answered, over the same connection.
+            let workloads = match &sample {
+                Ok(s) if matches!(s.platform, crate::hostmetrics::model::Platform::Linux) => {
+                    host.exec(id, intel_workloads::SCRIPT, std::time::Duration::from_secs(30)).await.ok().map(|out| intel_workloads::parse(&out))
+                }
+                _ => None,
+            };
+            (id, sample, workloads.unwrap_or_default())
+        });
     }
     while let Some(done) = tasks.join_next().await {
-        let Ok((id, result)) = done else { continue };
+        let Ok((id, result, workloads)) = done else { continue };
         // Locked while we were reading: keep nothing.
         state.session.with_vault(|_| Ok(()))?;
         let at_ms = now_ms();
         let collected = match result {
-            Ok(s) => Collected { facts: facts(&s, at_ms.saturating_sub(s.taken_at_ms) / 1000), at_ms, error: None },
+            Ok(s) => {
+                let mut facts = facts(&s, at_ms.saturating_sub(s.taken_at_ms) / 1000);
+                (facts.containers, facts.services) = (workloads.containers, workloads.services);
+                let error = (!workloads.unreadable.is_empty()).then(|| format!("Could not read {} (no permission, or it did not answer).", workloads.unreadable.join(" and ")));
+                Collected { facts, at_ms, error }
+            }
             Err(MetricsError::Cancelled) => continue,
             Err(e @ (MetricsError::Exec { .. } | MetricsError::Timeout)) => Collected { facts: HostFacts { reading: Reading::Unreachable, ..Default::default() }, at_ms, error: Some(e.to_string()) },
             Err(e) => Collected { facts: HostFacts::default(), at_ms, error: Some(e.to_string()) },
