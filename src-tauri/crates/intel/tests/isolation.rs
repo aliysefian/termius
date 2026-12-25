@@ -3,7 +3,8 @@
 
 #[test]
 fn depends_on_nothing_that_holds_or_reaches_secrets() {
-    let manifest = include_str!("../Cargo.toml");
+    // A Windows checkout has CRLF line endings.
+    let manifest = include_str!("../Cargo.toml").replace("\r\n", "\n");
     let section = manifest.split("\n[dependencies]\n").nth(1).unwrap().split("\n[").next().unwrap();
     let mut names: Vec<&str> = section.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('=').map(|(n, _)| n.trim())).collect();
     names.sort_unstable();

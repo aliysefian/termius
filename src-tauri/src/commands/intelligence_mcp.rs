@@ -100,7 +100,7 @@ pub fn sync(app: &AppHandle, state: &AppState) -> Option<String> {
     }
     let mut server = state.intel.mcp.lock().unwrap_or_else(|p| p.into_inner());
     if server.is_none() {
-        match intel_mcp::start(&crate::control::socket_dir(), Arc::new(AppBackend(app.clone()))) {
+        match intel_mcp::start_default(Arc::new(AppBackend(app.clone()))) {
             Ok(started) => *server = Some(started),
             Err(e) => return Some(e.to_string()),
         }

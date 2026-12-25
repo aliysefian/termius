@@ -30,8 +30,14 @@ impl Drop for Server {
     }
 }
 
+/// Listen where the adapter looks: the per-user folder the command-line socket uses.
+#[cfg(target_os = "linux")]
+pub fn start_default(backend: Arc<dyn Backend>) -> std::io::Result<Server> {
+    start(&crate::control::socket_dir(), backend)
+}
+
 #[cfg(not(target_os = "linux"))]
-pub fn start(_dir: &std::path::Path, _backend: Arc<dyn Backend>) -> std::io::Result<Server> {
+pub fn start_default(_backend: Arc<dyn Backend>) -> std::io::Result<Server> {
     Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "MCP access is only available on Linux"))
 }
 
