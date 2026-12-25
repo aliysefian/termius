@@ -1,0 +1,29 @@
+---
+title: "Containers and Kubernetes"
+description: "Manage Docker, Podman and nerdctl containers on any saved host, and look at Kubernetes pods."
+section: "Work"
+order: 13
+---
+
+**Containers** in the side rail lists containers and images on this computer or on a saved host. Nothing is installed on the host: SSHVault runs the runtime's own command line over SSH.
+
+[Watch the interactive tutorial](/tutorials/containers).
+
+## Containers
+
+1. Use the host selector at the top right to open **This computer** or a host with saved credentials.
+2. The cards count **Total**, **Running**, **Stopped** and **Unhealthy**. Click one to filter.
+3. On a row, use **Start** or **Stop**, **Logs**, or **⋯** for restart, pause, a terminal, inspect and delete.
+4. Click a container for details, logs, stats and a shell.
+
+- **Compose** projects are grouped, with start, stop, restart and take down (Docker only). Taking down keeps volumes.
+- **Images**, **Volumes** and **Networks** have their own tabs. **Remove unused…** shows what would go before removing anything, and volumes start unticked because their data is gone for good.
+- On a production host, stopping, restarting and deleting ask you to type the host's name.
+
+If Docker refuses, check that your user is in the `docker` group. SSHVault does not use `sudo`.
+
+## Kubernetes
+
+The **Kubernetes** tab uses the `kubectl` already on this computer or a saved host, with that machine's kubeconfig. Pick a context and namespace to see pods. You can follow **Logs**, **Describe**, open a **Shell**, **Delete** (with confirmation) and, on this computer only, **Port-forward**.
+
+There are no deployment, service or event views yet.

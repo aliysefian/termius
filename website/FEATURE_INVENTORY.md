@@ -19,6 +19,8 @@ reference for the simulated UI.
 | Implemented | Databases, containers (Docker/Podman/nerdctl), runbooks, CLI, quick connect, command palette | Features: "More capabilities" |
 | Implemented | Infrastructure Explorer, grouped server accounts, process/port investigation, detached SSH terminal windows, file integrity monitoring | Features and docs |
 | Experimental | Insights (local host health rules) and optional AI with your own provider; arrives after 0.68.0, not yet tried against real providers | Features, docs and tutorial |
+| Implemented | Network diagnostics and local services (0.68.0) | Features, docs and tutorial |
+| Experimental | Health history, topology health and read-only MCP (Linux); arrives after 0.68.0 | Features, docs and tutorials |
 | Partial | Kubernetes (no deployments/services/events), monitoring and alerts (only while the app is open and unlocked), Mosh | Labelled Partial |
 | Experimental | Hardware keys through the local agent (tested with a stand-in device), serial consoles (not tried on hardware) | Labelled Experimental |
 | Planned | Hardware-key vault unlock, team sharing, notarized macOS app, signed installers (built, not yet switched on); plugins and controller are design proposals only | Labelled Planned |

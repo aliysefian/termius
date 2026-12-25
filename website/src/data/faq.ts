@@ -38,6 +38,15 @@ export const faqGroups: FaqGroup[] = [
     ],
   },
   {
+    title: "How do I…",
+    items: [
+      { q: "How do I check a port, DNS record or certificate?", a: "Open Tunnels, then Network Diagnostics, pick the tool and choose Run test.", doc: { slug: "network-tools", label: "Network tools" } },
+      { q: "How do I reach a database that is not open to my computer?", a: "In the connection form, pick a saved SSH host. Enter the server address as that host sees it.", doc: { slug: "databases", label: "Databases" } },
+      { q: "How do I manage containers on a server?", a: "Open Containers and choose the host. Nothing is installed on it.", doc: { slug: "containers", label: "Containers" } },
+      { q: "How do I run the same steps on several hosts?", a: "Open Runbooks, start from a template, pick the hosts, preview the plan and choose Run now.", doc: { slug: "runbooks", label: "Runbooks" } },
+    ],
+  },
+  {
     title: "Insights and AI",
     items: [
       { q: "Does SSHVault need AI?", a: "No. AI is off by default, and the host checks under Insights work without it. Insights arrives in a release after 0.68.0.", doc: { slug: "intelligence", label: "Insights and optional AI" } },

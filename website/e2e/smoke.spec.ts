@@ -157,11 +157,11 @@ test.describe("docs", () => {
 test.describe("tutorial library", () => {
   test("filters by feature, difficulty and text", async ({ page }) => {
     await page.goto(`${B}/tutorials`);
-    await expect(page.getByRole("status")).toContainText("13 of 13");
+    await expect(page.getByRole("status")).toContainText("19 of 19");
     await page.getByLabel("Difficulty").selectOption("Beginner");
     const beginner = await page.locator("ul li a h2").count();
     expect(beginner).toBeGreaterThan(0);
-    expect(beginner).toBeLessThan(13);
+    expect(beginner).toBeLessThan(19);
     await page.getByLabel("Difficulty").selectOption("all");
     await page.getByLabel("Feature").selectOption("tmux");
     await expect(page.locator("ul li a h2")).toHaveCount(1);

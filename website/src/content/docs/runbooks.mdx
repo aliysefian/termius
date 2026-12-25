@@ -1,0 +1,37 @@
+---
+title: "Runbooks"
+description: "Saved steps with parameters, run on one host or many, with a preview and a history."
+section: "Work"
+order: 14
+---
+
+**Runbooks** (the checklist button in the side rail) are saved sequences of steps you run on one host or many.
+
+[Watch the interactive tutorial](/tutorials/runbooks).
+
+## Make one
+
+Start from **Templates**, which opens a copy, or choose **New Runbook**. Edit it in the **Builder** or as **YAML**:
+
+```yaml
+name: Restart a service
+params:
+  - { name: service, label: Service, default: nginx }
+steps:
+  - name: Is it running?
+    run: systemctl is-active {{service|q}}
+    on_error: continue
+  - name: Restart
+    run: sudo systemctl restart {{service|q}}
+```
+
+Use `{{name|q}}` for anything a person types: it is quoted for the shell. Steps can also wait, upload, download, pause, check HTTP or TCP, or act on a container. HTTP and TCP checks run **from this computer**.
+
+## Run it
+
+1. Pick hosts and a strategy: sequential, parallel or rolling.
+2. **Preview plan** shows every step filled in and runs nothing.
+3. **Run now**. For production hosts, type the runbook's name first.
+4. Watch the console. Afterwards you can retry the failed hosts, and **History** keeps the last 100 runs on this computer.
+
+**Schedules** run a runbook only while SSHVault is open and unlocked. Commands run with the SSH user's rights; nothing is elevated unless a step says `sudo`.

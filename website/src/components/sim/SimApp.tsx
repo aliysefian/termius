@@ -3,6 +3,7 @@ import { SimRail, SimStatusBar, SimTopBar } from "./chrome";
 import { ConnectingDialog, HostFormDialog, HostKeyDialog, MockHostManager } from "./MockHostManager";
 import { KeyDialog, MockKeys, MockSnippets, MockTunnels, RunHostsDialog, TunnelDialog } from "./MockMisc";
 import { MockIntelligence } from "./MockIntelligence";
+import { MockContainers, MockDatabases, MockNetwork, MockRunbooks, MockTopology } from "./MockWorkspaces";
 import { MockSFTPExplorer } from "./MockSFTPExplorer";
 import { MockTerminalView } from "./MockTerminalView";
 import { MockTmuxManager } from "./MockTmuxManager";
@@ -31,6 +32,16 @@ function View({ state }: { state: DemoState }) {
       return <MockInfrastructure state={state} />;
     case "intelligence":
       return <MockIntelligence state={state} />;
+    case "network":
+      return <MockNetwork state={state} />;
+    case "databases":
+      return <MockDatabases state={state} />;
+    case "containers":
+      return <MockContainers state={state} />;
+    case "runbooks":
+      return <MockRunbooks state={state} />;
+    case "topology":
+      return <MockTopology state={state} />;
     case "monitoring":
       return <MockMonitoring state={state} />;
     case "server-grouping":

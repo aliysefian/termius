@@ -31,7 +31,7 @@ const GROUPS = [
 
 /** The activity bar on the left, in the same groups and order as the desktop app. */
 export function SimRail({ state }: { state: DemoState }) {
-  const current = state.view === "terminal" || state.view === "server-grouping" ? "hosts" : state.view === "keys" ? "manage" : state.view;
+  const current = state.view === "terminal" || state.view === "server-grouping" ? "hosts" : state.view === "keys" ? "manage" : state.view === "network" ? "tunnels" : state.view;
   return (
     <nav aria-hidden="true" className="flex w-[64px] shrink-0 flex-col items-center bg-sim-base py-1.5">
       {GROUPS.map((g, gi) => (

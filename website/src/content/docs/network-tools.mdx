@@ -1,0 +1,43 @@
+---
+title: "Network tools and local services"
+description: "Test connections, DNS, HTTP, TLS and local ports, serve a folder read-only and receive webhooks on this computer."
+section: "Work"
+order: 11
+---
+
+**Tunnels** in the side rail has three tabs: **Tunnels**, **Network Diagnostics** and **Local Services**. The command palette also has "Go to Network Diagnostics" and "Go to Local Services".
+
+[Watch the interactive tutorial](/tutorials/network-tools).
+
+## Network Diagnostics
+
+1. Pick a tool.
+2. Fill in the form and choose **Run test**. While it works the button becomes **Cancel**.
+3. **Copy** puts the result on the clipboard as text.
+
+| Tool | What it tells you |
+|---|---|
+| TCP Check | Which address accepted a connection and how long it took. That shows something is listening, not that the service works. |
+| DNS | A, AAAA, CNAME, MX, TXT or NS records with their time to live, and the name servers used. |
+| HTTP | Status, headers, timing, size and the start of the body of one request, with your headers, parameters and body. |
+| TLS | The certificate chain: subject, issuer, dates, names, fingerprint, and whether this computer trusts it. |
+| Local Port | Whether this computer can listen on an address and port right now. |
+
+The HTTP tool always checks the certificate. Authorization, cookie and token values are hidden in what it shows, and only the first 256 KiB of a body is kept.
+
+## Local Services
+
+A service runs inside SSHVault and listens on this computer only. Saving one does not start it, nothing starts when SSHVault opens, and locking the vault stops them all.
+
+1. Choose **Create Service** and pick a type.
+2. Fill in the settings and read what the service will and will not do.
+3. Start it, and stop it when you are done. It can also stop by itself after a time you choose.
+
+- **HTTP File Server:** read-only downloads from one folder. Names starting with a dot, such as `.env`, are not shared unless you allow it. There is no upload, rename or delete.
+- **Webhook Receiver:** answers an endpoint and `/health` with a fixed status and body, and keeps the last requests in memory so you can inspect them. A request never runs a command.
+
+<Callout type="note">
+
+Outside services such as GitHub cannot reach an address on your computer. **Share through an SSH tunnel** opens the tunnel form with a remote forward filled in. Who can then reach the port depends on the server's settings, and the service has no login.
+
+</Callout>
