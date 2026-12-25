@@ -4,6 +4,11 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## Unreleased
+
+- **New (experimental):** **Insights**, a side-rail page that checks the SSH hosts you choose and flags full disks, memory, CPU and load pressure, hot CPUs and hosts that could not be read, with what to look at next. It needs no AI and never runs in the background.
+- **New (experimental):** **optional AI**, off by default. Use your own provider (Sub2API, OpenAI, Anthropic, Gemini, OpenRouter, a local model server and others) to interpret those findings. You see the exact request before it is sent; host names, addresses, credentials, logs and files are never part of it, and the model cannot run anything. API keys are kept in the system keychain. The provider adapters have not yet been tried against real providers.
+
 ## 0.68.0 - 2026-12-13
 
 - **Fixed:** large file transfers no longer fail on one slow reply or a dropped connection. The SFTP request timeout is 60 seconds instead of 10, and after a network error each file is continued from where it stopped, up to 5 times, reconnecting first. The transfer list shows "Connection lost, continuing".

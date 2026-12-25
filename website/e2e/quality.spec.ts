@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { B } from "./helpers";
 
-const PAGES = ["/", "/features", "/tutorials", "/tutorials/sftp-file-transfer", "/docs", "/docs/security", "/docs/infrastructure", "/docs/monitoring", "/downloads", "/faq"];
+const PAGES = ["/", "/features", "/tutorials", "/tutorials/sftp-file-transfer", "/docs", "/docs/security", "/docs/infrastructure", "/docs/intelligence", "/docs/monitoring", "/downloads", "/faq"];
 
 test.describe("accessibility (axe, WCAG 2.2 AA)", () => {
   for (const theme of ["dark", "light"] as const) {

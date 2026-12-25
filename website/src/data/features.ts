@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Boxes, Code, Database, FolderSync, HeartPulse, KeyRound, Network, Search, Server, ShieldCheck, SquareTerminal, Terminal, Workflow, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Boxes, BrainCircuit, Code, Database, FolderSync, HeartPulse, KeyRound, Network, Search, Server, ShieldCheck, SquareTerminal, Terminal, Workflow, type LucideIcon } from "lucide-react";
 import type { FeatureCategory } from "@/tutorials/types";
 
 export type FeatureStatus = "Implemented" | "Partial" | "Experimental" | "Planned";
@@ -102,6 +102,18 @@ export const demoFeatures: DemoFeature[] = [
     docs: { slug: "keys-and-agent", label: "Keys and the SSH agent" },
     tutorial: "ssh-agent-keys",
     clip: { tutorial: "ssh-agent-keys", chapter: "Turn on the SSH agent" },
+  },
+  {
+    id: "intelligence",
+    name: "Insights and optional AI",
+    category: "DevOps Tools",
+    icon: BrainCircuit,
+    summary: "Local rules flag full disks, memory pressure and unreachable hosts. Optionally ask your own AI provider, after seeing exactly what would be sent: no host names, addresses or secrets. Arrives after 0.68.0.",
+    useCase: "Decide which host to look at first without giving a model access to any of them.",
+    status: "Experimental",
+    docs: { slug: "intelligence", label: "Insights and optional AI" },
+    tutorial: "infrastructure-intelligence",
+    clip: { tutorial: "infrastructure-intelligence", chapter: "Review what would be sent" },
   },
   {
     id: "snippets",

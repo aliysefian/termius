@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, Bell, Boxes, Code, Columns2, Container, Database, FolderSync, HeartPulse, KeyRound, LayoutDashboard, ListChecks, Lock, Plus, Search, Server, Settings, SquareTerminal, Star, Wrench } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, Boxes, BrainCircuit, Code, Columns2, Container, Database, FolderSync, HeartPulse, KeyRound, LayoutDashboard, ListChecks, Lock, Plus, Search, Server, Settings, SquareTerminal, Star, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DemoState } from "@/engine/types";
 import { demo, SimIconButton, StatusDot } from "./primitives";
@@ -21,6 +21,7 @@ const GROUPS = [
     { id: "databases", label: "Databases", icon: Database },
     { id: "containers", label: "Containers", icon: Container },
     { id: "infra", label: "Infra", icon: Boxes },
+    { id: "intelligence", label: "Insights", icon: BrainCircuit },
     { id: "ops", label: "Ops", icon: Wrench },
     { id: "tmux", label: "Tmux", icon: SquareTerminal },
     { id: "runbooks", label: "Runbooks", icon: ListChecks },
@@ -42,7 +43,7 @@ export function SimRail({ state }: { state: DemoState }) {
               <span
                 key={item.id}
                 {...demo(`rail-${item.id}`)}
-                className={cn("mb-px flex h-[35px] w-[54px] flex-col items-center justify-center gap-0.5 rounded-lg", on ? "bg-sim-solid/20 text-sim-accent" : "text-sim-muted")}
+                className={cn("mb-px flex h-[31px] w-[54px] flex-col items-center justify-center gap-0.5 rounded-lg", on ? "bg-sim-solid/20 text-sim-accent" : "text-sim-muted")}
               >
                 <item.icon size={16} />
                 <span className="text-[9px] font-medium leading-none">{item.label}</span>
@@ -52,7 +53,7 @@ export function SimRail({ state }: { state: DemoState }) {
         </div>
       ))}
       <div className="my-1 h-px w-8 bg-sim-line" />
-      <span {...demo("rail-keys")} className={cn("flex h-[35px] w-[54px] flex-col items-center justify-center gap-0.5 rounded-lg", current === "manage" ? "bg-sim-solid/20 text-sim-accent" : "text-sim-muted")}>
+      <span {...demo("rail-keys")} className={cn("flex h-[31px] w-[54px] flex-col items-center justify-center gap-0.5 rounded-lg", current === "manage" ? "bg-sim-solid/20 text-sim-accent" : "text-sim-muted")}>
         <KeyRound size={16} />
         <span className="text-[9px] font-medium leading-none">Keys</span>
       </span>

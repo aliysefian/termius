@@ -2,6 +2,7 @@ import type { DemoState } from "@/engine/types";
 import { SimRail, SimStatusBar, SimTopBar } from "./chrome";
 import { ConnectingDialog, HostFormDialog, HostKeyDialog, MockHostManager } from "./MockHostManager";
 import { KeyDialog, MockKeys, MockSnippets, MockTunnels, RunHostsDialog, TunnelDialog } from "./MockMisc";
+import { MockIntelligence } from "./MockIntelligence";
 import { MockSFTPExplorer } from "./MockSFTPExplorer";
 import { MockTerminalView } from "./MockTerminalView";
 import { MockTmuxManager } from "./MockTmuxManager";
@@ -28,6 +29,8 @@ function View({ state }: { state: DemoState }) {
       return <MockSnippets state={state} />;
     case "infra":
       return <MockInfrastructure state={state} />;
+    case "intelligence":
+      return <MockIntelligence state={state} />;
     case "monitoring":
       return <MockMonitoring state={state} />;
     case "server-grouping":

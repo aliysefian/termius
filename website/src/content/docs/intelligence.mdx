@@ -1,0 +1,92 @@
+---
+title: "Insights and optional AI"
+description: "Check your hosts with fixed local rules, and optionally ask your own AI provider about a summary you can read before it is sent."
+section: "Work"
+order: 10
+---
+
+<Callout type="warning">
+
+This arrives in a release after 0.68.0 and is experimental. The AI provider adapters have been tested only against stand-in servers, not against real providers, and only on Linux.
+
+</Callout>
+
+**Insights** in the side rail checks the SSH hosts you choose. It works without AI, and nothing runs in the background.
+
+## Check your hosts
+
+1. Open **Insights** (or "Go to Infrastructure Intelligence" in the command palette).
+2. Tick the hosts, or **Select all**.
+3. Press **Check**. Each host is read once over SSH with the same read-only script as host monitoring.
+
+Hosts that need attention are listed first, each with its findings and what to look at next. A host read for the first time may show no CPU figure; check it again. Readings are Linux-only.
+
+| Finding | Warning | Critical |
+|---|---|---|
+| Fullest disk | 80% | 90% |
+| Memory | 85% | 95% |
+| CPU | 90% | 98% |
+| Swap | 50% | |
+| Load per CPU | 150% | 300% |
+| I/O wait | 20% | |
+| CPU temperature | 85 °C | 95 °C |
+| Host could not be read | | yes |
+
+The score is 100, less 30 for each critical finding and 10 for each warning.
+
+## Switch on AI (optional)
+
+AI is off until you switch it on.
+
+1. **Insights → Privacy:** tick **Enable AI**. For anything except a model server on this computer, also tick **Enable external AI**.
+2. **Providers → Add provider:** choose the type, then enter the base URL, API key and model. **Test and list models** saves the provider and asks it which models it has.
+
+| Provider | Base URL |
+|---|---|
+| Sub2API | your instance, such as `https://sub2api.example.com` |
+| OpenAI | `https://api.openai.com` |
+| Anthropic | `https://api.anthropic.com` |
+| Google Gemini | `https://generativelanguage.googleapis.com` |
+| Ollama | `http://127.0.0.1:11434` |
+| LM Studio | `http://127.0.0.1:1234` |
+
+OpenRouter, DeepSeek, Groq, Mistral, vLLM, llama.cpp, LiteLLM and other OpenAI-compatible servers are in the list too. Azure OpenAI is not supported.
+
+API keys are kept in your system keychain, apart from the vault, and are sent only to the address you entered them for. Plain `http` is allowed only to this computer.
+
+<Callout type="note">
+
+A gateway such as Sub2API or LiteLLM may forward what you send to outside providers, even when you host it yourself. SSHVault treats it as external.
+
+</Callout>
+
+## Ask a question
+
+1. Check some hosts first: questions are about their latest readings.
+2. Open **AI Assistant**, choose a provider and one of the built-in questions.
+3. Press **Review what would be sent**. You see the destination, the model and the exact request body.
+4. Press **Approve and send**. The answer appears as plain text, and you can cancel while it arrives.
+
+Hosts are sent as random references such as `host_4f2a9c1e`. SSHVault puts your names back when it shows the answer.
+
+To type your own question, tick **Allow free-text questions** under Privacy. Your text is checked for secrets and saved host names, but no check can catch everything.
+
+## What is shared
+
+| Privacy profile | Sent |
+|---|---|
+| **Strict** (default) | Host status and which rules fired |
+| **Infrastructure Health** | Also CPU, memory, disk and load, rounded to 5% |
+| **Custom Restricted** | The categories you tick |
+
+No profile shares host names, addresses, user names, passwords, keys, logs, files, command output or environment variables. The model cannot run commands or change anything.
+
+## Switching off and history
+
+Untick **Enable AI** to cancel any request and stop all contact with providers. Locking the vault does the same for a request in progress and forgets the readings and answers. **Activity** lists what was sent or refused, with token counts, and no questions or answers.
+
+## Limits
+
+- No history, charts, topology or incidents yet, and no checks of containers, services, certificates, databases or backups.
+- There is no MCP server, so outside AI agents cannot connect.
+- The AI code is separated from the vault within the app, but not by the operating system. More in [the privacy guarantees](https://github.com/aliysefian/termius/blob/main/docs/intelligence/PRIVACY_GUARANTEES.md) and [known limitations](https://github.com/aliysefian/termius/blob/main/docs/intelligence/KNOWN_LIMITATIONS.md).
