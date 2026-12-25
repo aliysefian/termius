@@ -858,6 +858,9 @@ pub async fn lock_everything(state: &AppState) -> ApiResult<VaultStatus> {
     state.idle.reset();
     close_everything(state).await;
     state.session.lock();
+    // Again, now that nothing can be read: while the above was waiting, the background tick still saw an open vault and
+    // may have reopened the MCP listener or kept a new reading.
+    state.intel.lock();
     let mut cfg = AppConfig::load(&state.config_dir)?;
     // A locked vault that opens itself from the device key isn't locked: forget the key too, unless the person chose
     // to keep it. The lock has happened either way, so a keychain that refuses is not an error here.
