@@ -576,3 +576,68 @@ fn a_saved_definition_survives_a_reload_and_leaves_other_collections_alone() {
     assert!(Collection::from_dir_name("local_services").is_some());
     assert!(v.root().join("local_services").is_dir());
 }
+
+// -- resources ------------------------------------------------------------------------
+
+/// This process's resident memory in bytes (Linux).
+#[cfg(target_os = "linux")]
+fn rss_bytes() -> u64 {
+    let statm = std::fs::read_to_string("/proc/self/statm").unwrap();
+    statm.split_whitespace().nth(1).unwrap().parse::<u64>().unwrap() * 4096
+}
+
+/// A 1 GiB file is downloaded while memory is watched. If the server read whole files into memory the growth would be
+/// about a gigabyte; streamed in 64 KiB pieces it stays small. Run on request: `--include-ignored`.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore]
+async fn a_one_gigabyte_download_is_streamed_not_held_in_memory() {
+    let mgr = Arc::new(ServiceManager::new());
+    let dir = tmp("gig");
+    let size: u64 = 1024 * 1024 * 1024;
+    std::fs::File::create(dir.join("big.bin")).unwrap().set_len(size).unwrap();
+    let (id, addr) = start(&mgr, files_def(&dir)).await;
+    let before = rss_bytes();
+    let mut peak = before;
+    let started = std::time::Instant::now();
+    let mut s = tokio::net::TcpStream::connect(&addr).await.unwrap();
+    s.write_all(get("/big.bin").as_bytes()).await.unwrap();
+    let (mut total, mut buf) = (0u64, vec![0u8; 256 * 1024]);
+    loop {
+        let n = s.read(&mut buf).await.unwrap();
+        if n == 0 {
+            break;
+        }
+        total += n as u64;
+        peak = peak.max(rss_bytes());
+    }
+    let secs = started.elapsed().as_secs_f64();
+    eprintln!("downloaded {} MiB in {:.2}s ({:.0} MiB/s); memory before {} MiB, peak {} MiB, growth {} MiB", total / 1048576, secs, total as f64 / 1048576.0 / secs, before / 1048576, peak / 1048576, (peak - before) / 1048576);
+    assert!(total >= size, "got {total}");
+    assert!(peak - before < 64 * 1024 * 1024, "memory grew by {} MiB while streaming 1 GiB", (peak - before) / 1048576);
+    mgr.stop_and_wait(id, Duration::from_secs(5)).await;
+}
+
+/// Starting and stopping many times must not leak tasks or sockets.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore]
+async fn many_start_stop_cycles_leave_no_open_sockets_behind() {
+    let fds = || std::fs::read_dir("/proc/self/fd").unwrap().count();
+    let mgr = Arc::new(ServiceManager::new());
+    let dir = tmp("cycles");
+    let id = Uuid::new_v4();
+    // Warm up once so lazily opened descriptors are counted before the baseline.
+    mgr.start(id, files_def(&dir), Arc::new(Quiet)).await.unwrap();
+    mgr.stop_and_wait(id, Duration::from_secs(5)).await;
+    let baseline = fds();
+    for _ in 0..300 {
+        mgr.start(id, hook_def(), Arc::new(Quiet)).await.unwrap();
+        let addr = mgr.runtime(id).unwrap().address.unwrap();
+        let _ = raw(&addr, &get("/health")).await;
+        mgr.stop_and_wait(id, Duration::from_secs(5)).await;
+    }
+    let after = fds();
+    eprintln!("open descriptors: before {baseline}, after 300 cycles {after}; memory {} MiB", rss_bytes() / 1048576);
+    assert!(after <= baseline + 3, "descriptors grew from {baseline} to {after}");
+}
