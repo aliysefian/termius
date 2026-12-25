@@ -7,6 +7,7 @@
   import AssistantTab from "./AssistantTab.svelte";
   import ProvidersTab from "./ProvidersTab.svelte";
   import PrivacyTab from "./PrivacyTab.svelte";
+  import McpTab from "./McpTab.svelte";
   import ActivityTab from "./ActivityTab.svelte";
 
   const tabs = $derived<{ id: IntelTab; label: string }[]>([
@@ -15,6 +16,7 @@
     ...(intelligence.settings?.ai_enabled ? [{ id: "assistant" as const, label: "AI Assistant" }] : []),
     { id: "providers", label: "Providers" },
     { id: "privacy", label: "Privacy" },
+    { id: "mcp", label: "MCP" },
     { id: "activity", label: "Activity" },
   ]);
   const tab = $derived(tabs.some((t) => t.id === intelligence.tab) ? intelligence.tab : "overview");
@@ -57,6 +59,7 @@
       {:else if tab === "timeline"}<TimelineTab />
       {:else if tab === "providers"}<ProvidersTab />
       {:else if tab === "privacy"}<PrivacyTab />
+      {:else if tab === "mcp"}<McpTab />
       {:else if tab === "activity"}<ActivityTab />
       {:else}<OverviewTab />{/if}
     </div>

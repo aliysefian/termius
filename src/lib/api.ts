@@ -393,6 +393,9 @@ export const intelligence = {
   timeline: (hours: number) => invoke<import("./intelligence").Timeline>("intel_timeline", { hours }),
   compare: (hostId: Uuid, hours: number) => invoke<import("./intelligence").Comparison>("intel_compare", { hostId, hours }),
   clearHistory: () => invoke<void>("intel_history_clear"),
+  mcpStatus: () => invoke<import("./intelligence").McpStatus>("intel_mcp_status"),
+  mcpApprove: (sessionId: string, permissions: string[], hostIds: Uuid[], minutes: number) => invoke<import("./intelligence").McpStatus>("intel_mcp_approve", { sessionId, permissions, hostIds, minutes }),
+  mcpRevoke: (sessionId: string) => invoke<import("./intelligence").McpStatus>("intel_mcp_revoke", { sessionId }),
   audit: () => invoke<import("./intelligence").AuditEntry[]>("intel_audit"),
   clearAudit: () => invoke<void>("intel_audit_clear"),
 };

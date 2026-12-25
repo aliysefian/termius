@@ -3,7 +3,7 @@
 use sshvault_intel::audit::{Entry, Event};
 use sshvault_intel::mcp::{Note, Permission, SessionView, View};
 use sshvault_intel::rules::HostFacts;
-use tauri::{Emitter, WebviewWindow};
+use tauri::WebviewWindow;
 
 use super::intelligence::{guard, now_ms, record, vault_key};
 use super::*;
@@ -34,7 +34,7 @@ fn allowed(state: &AppState) -> bool {
     s.ai_enabled && s.external_ai_enabled && s.mcp_enabled && state.session.with_vault(|_| Ok(())).is_ok()
 }
 
-fn answer(state: &AppState, app: &AppHandle, session: Uuid, line: &str) -> ApiResult<String> {
+fn answer(state: &AppState, session: Uuid, line: &str) -> ApiResult<String> {
     if !allowed(state) {
         return Err(ApiError::new("mcp_disabled", "MCP access is off."));
     }
@@ -61,9 +61,7 @@ fn answer(state: &AppState, app: &AppHandle, session: Uuid, line: &str) -> ApiRe
         });
         entry.session = Some(session);
         match note {
-            Note::Requested => {
-                let _ = app.emit_to(crate::terminals::MAIN, "intel:mcp-changed", ());
-            }
+            Note::Requested => {}
             Note::Called(tool) => entry.tool = Some(tool.into()),
             Note::Refused(tool, reason) => (entry.tool, entry.reason) = (Some(tool.into()), Some(reason.into())),
         }
@@ -85,13 +83,12 @@ impl Backend for AppBackend {
     fn line(&self, session: Uuid, line: &str) -> String {
         let Some(state) = self.0.try_state::<AppState>() else { return String::new() };
         // Switched off or locked: nothing to say. The listener is about to go.
-        answer(&state, &self.0, session, line).unwrap_or_default()
+        answer(&state, session, line).unwrap_or_default()
     }
 
     fn closed(&self, session: Uuid) {
         let Some(state) = self.0.try_state::<AppState>() else { return };
         state.intel.sessions.lock().unwrap_or_else(|p| p.into_inner()).revoke(session);
-        let _ = self.0.emit_to(crate::terminals::MAIN, "intel:mcp-changed", ());
     }
 }
 

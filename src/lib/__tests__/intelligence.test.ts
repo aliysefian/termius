@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { byUrgency, resolveRefs, usage, type AuditEntry, type HostReport, type Preview } from "../intelligence";
+import { byUrgency, resolveRefs, usage, type AuditEntry, type HostReport, type Preview, mcpConfig } from "../intelligence";
 
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invoke(...a), Channel: class { onmessage: ((m: string) => void) | null = null; } }));
@@ -74,5 +74,11 @@ describe("history", () => {
     expect(rows[0]).toEqual({ label: "CPU", then: "–", now: "–" });
     expect(rows[4].now).toBe("2/3, 1 failing");
     expect(describeChange({ kind: "appeared", rule: "disk_full" })).toBe("New: Disk filling up");
+  });
+});
+
+describe("mcpConfig", () => {
+  it("starts this program with the mcp argument and holds nothing else", () => {
+    expect(JSON.parse(mcpConfig("/opt/sshvault"))).toEqual({ mcpServers: { sshvault: { command: "/opt/sshvault", args: ["mcp"] } } });
   });
 });

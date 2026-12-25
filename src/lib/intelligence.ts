@@ -47,6 +47,43 @@ export interface Settings {
   history_retention_days: number;
   monitor_interval_minutes: number;
   monitored_hosts: string[];
+  mcp_enabled: boolean;
+}
+
+export type McpPermission = "hosts:discover" | "health:read" | "metrics:read" | "containers:read" | "services:read" | "topology:read" | "snapshots:read";
+
+export const MCP_PERMISSIONS: { id: McpPermission; label: string }[] = [
+  { id: "hosts:discover", label: "List the chosen hosts (as random references)" },
+  { id: "health:read", label: "Health status and rule findings" },
+  { id: "metrics:read", label: "CPU, memory, disk and load figures" },
+  { id: "containers:read", label: "Container counts" },
+  { id: "services:read", label: "Service counts" },
+  { id: "topology:read", label: "Which hosts are reached through which" },
+  { id: "snapshots:read", label: "Saved history (also needs health status)" },
+];
+
+export interface McpSession {
+  id: string;
+  name: string;
+  program: string;
+  created_at_ms: number;
+  approved: boolean;
+  permissions: McpPermission[];
+  hosts: string[];
+  expires_at_ms: number | null;
+}
+
+export interface McpStatus {
+  available: boolean;
+  listening: boolean;
+  error: string | null;
+  command: string;
+  sessions: McpSession[];
+}
+
+/** What to paste into a client's MCP configuration. It holds no token or other secret: approval happens in the app. */
+export function mcpConfig(command: string): string {
+  return JSON.stringify({ mcpServers: { sshvault: { command, args: ["mcp"] } } }, null, 2);
 }
 
 export interface SettingsView {
@@ -165,6 +202,7 @@ export interface AuditEntry {
   duration_ms: number;
   input_tokens: number | null;
   output_tokens: number | null;
+  tool?: string | null;
 }
 
 /** Starting points for the provider form. Addresses can be changed; model names are never built in. */
