@@ -1,5 +1,6 @@
 // Single source of truth for decrypted records on the frontend.
 // Populated from IPC on unlock and patched live by `vault:changed` events.
+import { intelligence } from "$lib/stores/intelligence.svelte";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import * as api from "$lib/api";
 import { ask } from "$lib/dialogs.svelte";
@@ -228,6 +229,7 @@ class VaultStore {
   }
 
   clearRecords() {
+    intelligence.reset();
     this.hosts = [];
     this.identities = [];
     this.snippets = [];

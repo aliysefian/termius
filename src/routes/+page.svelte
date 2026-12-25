@@ -9,6 +9,7 @@
   import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
   import ActivityBar from "$lib/components/ActivityBar.svelte";
   import CreateTunnelDialog from "$lib/components/tunnels/CreateTunnelDialog.svelte";
+  import IntelligenceView from "$lib/components/intelligence/IntelligenceView.svelte";
   import ToolsView from "$lib/components/tools/ToolsView.svelte";
   import SftpView from "$lib/components/SftpView.svelte";
   import HostForm from "$lib/components/HostForm.svelte";
@@ -109,7 +110,7 @@
   const VIEW_TITLES: Record<string, string> = {
     hosts: "Hosts", favorites: "Favorite hosts", fleetlist: "Fleet", keychain: "Credentials", snippets: "Snippets", forwarding: "Tunnels, network diagnostics and local services", sftp: "Files", databases: "Databases",
     containers: "Containers", kubernetes: "Kubernetes", ops: "Operations", tmux: "Tmux", monitoring: "Monitoring", runbooks: "Runbooks", fleet: "Fleet", settings: "Settings", keys: "Keys", groups: "Groups and proxies",
-    knownhosts: "Known hosts", vault: "Vault", "security-review": "Security review", changelog: "Changelog",
+    knownhosts: "Known hosts", vault: "Vault", "security-review": "Security review", changelog: "Changelog", intelligence: "Infrastructure Intelligence",
   };
 
   // -- keyboard shortcuts (capture phase: beat xterm to the key) ---------
@@ -378,6 +379,8 @@
       <FleetView />
     {:else if ui.view === "infra"}
       <InfrastructureView />
+    {:else if ui.view === "intelligence"}
+      <IntelligenceView />
     {:else if ui.view === "topology"}
       <TopologyView />
     {:else if ui.view === "runbooks"}

@@ -375,6 +375,25 @@ export const localServices = {
     listen<{ id: Uuid; runtime: import("./types").ServiceRuntime }>("localservice:status", (e) => handler(e.payload)),
 };
 
+/** Intelligence and AI. A provider key is written and never read back; a request is prepared, shown, then sent by id. */
+export const intelligence = {
+  reports: () => invoke<import("./intelligence").HostReport[]>("intel_reports"),
+  collect: (hostIds: Uuid[]) => invoke<import("./intelligence").HostReport[]>("intel_collect", { hostIds }),
+  settings: () => invoke<import("./intelligence").SettingsView>("intel_settings"),
+  save: (settings: import("./intelligence").Settings) => invoke<import("./intelligence").SettingsView>("intel_settings_save", { settings }),
+  setKey: (providerId: Uuid, key: string | null) => invoke<import("./intelligence").SettingsView>("intel_set_key", { providerId, key }),
+  models: (providerId: Uuid) => invoke<string[]>("intel_models", { providerId }),
+  prepare: (providerId: Uuid, hostIds: Uuid[], question: import("./intelligence").Question) => invoke<import("./intelligence").Preview>("intel_prepare", { providerId, hostIds, question }),
+  send: (id: string, approved: boolean, onText: (piece: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onText;
+    return invoke<import("./intelligence").Answer>("intel_send", { id, approved, onText: channel });
+  },
+  cancel: () => invoke<void>("intel_cancel"),
+  audit: () => invoke<import("./intelligence").AuditEntry[]>("intel_audit"),
+  clearAudit: () => invoke<void>("intel_audit_clear"),
+};
+
 export type RunOrder = "parallel" | { sequential: { stop_on_failure: boolean } };
 
 /** Why SSHVault closed by itself, if it did. Works while the vault is locked. */

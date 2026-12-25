@@ -8,6 +8,7 @@ export const ja: Partial<Record<Key, string>> = {
   "rail.favorites": "お気に入り",
   "rail.fleetlist": "フリート",
   "rail.infra": "インフラ",
+  "rail.intelligence": "分析",
   "rail.snippets": "スニペット",
   "rail.sftp": "ファイル",
   "rail.forwarding": "トンネル",

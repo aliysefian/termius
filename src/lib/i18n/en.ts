@@ -6,6 +6,7 @@ export const en = {
   "rail.favorites": "Favorites",
   "rail.fleetlist": "Fleet",
   "rail.infra": "Infra",
+  "rail.intelligence": "Insights",
   "rail.snippets": "Snippets",
   "rail.sftp": "Files",
   "rail.forwarding": "Tunnels",
