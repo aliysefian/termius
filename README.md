@@ -165,6 +165,15 @@ Linux, Windows and macOS · Built with Rust, Tauri, Svelte and xterm.js
 - Closing the window keeps SSHVault running in the system tray, with sessions
   and tunnels still open; the tray icon brings it back and its Exit quits
 
+### Infrastructure Intelligence and optional AI
+- **Insights** checks the SSH hosts you choose and applies fixed rules for disk, memory, CPU, load and temperature.
+  No AI is involved and nothing runs in the background.
+- AI is optional and **off by default**. With your own provider (Sub2API, OpenAI, Anthropic, Gemini, a local model
+  server and others) it can interpret a summary of those checks. You see the exact request before it is sent. Host
+  names, addresses, credentials, logs and files are not part of it, and the model cannot run anything.
+- Limits and what is not yet verified: [known limitations](docs/intelligence/KNOWN_LIMITATIONS.md) ·
+  [setup](docs/intelligence/AI_PROVIDER_CONFIGURATION.md) · [privacy](docs/intelligence/PRIVACY_GUARANTEES.md)
+
 ## Install
 
 Download the file for your system from the
