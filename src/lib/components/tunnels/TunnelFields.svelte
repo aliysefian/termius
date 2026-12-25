@@ -6,12 +6,30 @@
   import { vaultStore } from "$lib/stores/vault.svelte";
   import { bindExposure, type Draft, type FieldErrors } from "$lib/tunnels";
   import { TriangleAlert } from "lucide-svelte";
+  import * as api from "$lib/api";
+  import { PORT_TEXT } from "$lib/nettools";
+  import type { PortOut } from "$lib/types";
 
   let { draft = $bindable(), errors, idPrefix, showType = true }: { draft: Draft; errors: FieldErrors; idPrefix: string; showType?: boolean } = $props();
 
   const hostChoices = $derived(hostOptions(vaultStore.hosts));
   const hostHasIdentity = $derived(!!vaultStore.effectiveIdentity(vaultStore.hostById.get(draft.host_id)?.data));
   const remote = $derived(draft.kind === "remote");
+  // "Is the local port free?": asked on request, and only shown while the address and port are still the ones asked about.
+  let portCheck = $state<{ key: string; result: PortOut } | null>(null);
+  const portKey = $derived(`${draft.bind_addr.trim() || "127.0.0.1"}:${draft.bind_port}`);
+  async function checkPort() {
+    const key = portKey;
+    if (Number(draft.bind_port) === 0) {
+      portCheck = { key, result: { address: draft.bind_addr, port: 0, state: "available", detail: "Port 0 picks a free port each time the tunnel starts." } };
+      return;
+    }
+    try {
+      portCheck = { key, result: await api.netTools.port(draft.bind_addr.trim() || "127.0.0.1", Number(draft.bind_port)) };
+    } catch (e) {
+      portCheck = { key, result: { address: draft.bind_addr, port: Number(draft.bind_port), state: "invalid_address", detail: e instanceof Error ? e.message : String(e) } };
+    }
+  }
   const exposure = $derived(bindExposure(draft.bind_addr, remote));
   const id = (s: string) => `${idPrefix}-${s}`;
   const invalid = (e?: string) => (e ? "true" : undefined);
@@ -61,6 +79,16 @@
       <input id={id("bport")} class="input font-mono tabular-nums" type="number" min="0" max="65535" bind:value={draft.bind_port} aria-invalid={invalid(errors.bind_port)} />
     </div>
     {#if errors.bind_port}<p class="col-span-3 -mt-2 text-xs text-danger" role="alert">{errors.bind_port}</p>{/if}
+    {#if !remote}
+      <div class="col-span-3 flex flex-wrap items-center gap-2 text-xs">
+        <button type="button" class="btn-ghost h-7 px-2 text-xs" onclick={() => void checkPort()}>Check that the port is free</button>
+        {#if portCheck && portCheck.key === portKey}
+          <span class={portCheck.result.state === "available" ? "text-success" : "text-warning"} role="status">{PORT_TEXT[portCheck.result.state]}: {portCheck.result.detail}</span>
+        {:else}
+          <span class="text-fg-muted">If this tunnel is running now, its own port shows as in use.</span>
+        {/if}
+      </div>
+    {/if}
     {#if exposure === "network"}
       <p class="col-span-3 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning" role="note"><TriangleAlert size={14} class="mt-0.5 shrink-0" />Other computers on your network can use this tunnel. SSH only protects the part between here and the host; whatever you forward stays as open as that service is. Use 127.0.0.1 to keep it private.</p>
     {:else if exposure === "server"}
