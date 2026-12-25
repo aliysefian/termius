@@ -32,6 +32,8 @@ use crate::vault::{Collection, Record, VaultError};
 pub mod containers;
 pub use containers::*;
 pub mod databases;
+
+pub mod intelligence;
 pub use databases::*;
 pub mod forwarding;
 pub use forwarding::*;
@@ -167,6 +169,8 @@ pub struct AppState {
     pub alerting: Arc<crate::monitoring::engine::Engine>,
     /// Holds the per-minute limit for alerts sent on request (File Integrity), apart from the engine's own.
     pub alert_dispatch: crate::monitoring::notify::Dispatcher,
+    /// Infrastructure intelligence and AI: settings, provider gateway and what was collected. Cleared on lock.
+    pub intel: crate::intelligence::Intelligence,
     /// How the monitoring engine and the host metrics log in to hosts: one connection per host, shared by both.
     pub alert_host: Arc<alerting::AlertHost>,
     /// Host readings (CPU, memory, disks, network...) shared by every view, taken over `alert_host`.
@@ -583,6 +587,7 @@ pub fn set_vault_path(state: State<'_, AppState>, path: String) -> ApiResult<Vau
     if !path.is_absolute() {
         return Err(ApiError::new("invalid_path", "vault path must be absolute"));
     }
+    state.intel.lock();
     state.session.lock();
     let mut cfg = AppConfig::load(&state.config_dir)?;
     if cfg.vault_path.as_ref() != Some(&path) {
@@ -825,6 +830,8 @@ pub async fn close_everything(state: &AppState) {
     state.kube.close_all().await;
     // The monitoring engine first: it logs in through `monitors` and must not reopen what is about to be closed.
     state.alerting.stop();
+    // Any AI request is cancelled first; host references and collected figures go with the lock.
+    state.intel.lock();
     // What was read from hosts is forgotten with the lock, and nothing is read until the vault is open again.
     state.hostmetrics.clear();
     // Pane text and session lists are forgotten with the lock, and nothing keeps polling.
@@ -3123,6 +3130,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         monitors,
         alerting: Arc::new(crate::monitoring::engine::Engine::new()),
         alert_dispatch: crate::monitoring::notify::Dispatcher::default(),
+        intel: crate::intelligence::Intelligence::new(&config_dir),
         alert_host: Arc::clone(&alert_host),
         hostmetrics: Arc::new(crate::hostmetrics::manager::HostMetricsManager::new(
             Arc::clone(&alert_host),
