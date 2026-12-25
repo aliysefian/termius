@@ -2,9 +2,11 @@
   import { onMount } from "svelte";
   import { Maximize2, Minus, Plus, SquareTerminal, Activity } from "lucide-svelte";
   import EmptyState from "./EmptyState.svelte";
-  import { COLUMN, NODE_H, NODE_W, bounds, buildGraph, connectedOnly, focus, layout, type Graph, type GraphInput, type GraphNode } from "$lib/resources/graph";
+  import { COLUMN, NODE_H, NODE_W, bounds, buildGraph, connectedOnly, dependents, focus, layout, type Graph, type GraphInput, type GraphNode } from "$lib/resources/graph";
   import { ui } from "$lib/stores/ui.svelte";
   import { vaultStore } from "$lib/stores/vault.svelte";
+  import * as api from "$lib/api";
+  import { RULES, type HostReport } from "$lib/intelligence";
 
   // -- what is drawn: only links the data really holds ----------------------------------------------------
   const input = $derived<GraphInput>({
@@ -33,11 +35,22 @@
   let env = $state("");
   let showAll = $state(false);
   let selected = $state<string | null>(null);
+  let health = $state("");
+
+  // What Insights has already read. Drawing the map never connects to a host.
+  let reports = $state<HostReport[]>([]);
+  const reportOf = $derived(new Map(reports.map((r) => [r.host_id, r])));
+  const statusOf = (n: GraphNode) => (n.type === "host" ? (reportOf.get(n.ref)?.assessment.status ?? "unknown") : null);
+  onMount(() => {
+    Promise.resolve(api.intelligence.reports())
+      .then((r) => (reports = r ?? []))
+      .catch(() => {});
+  });
 
   const graph = $derived.by<Graph>(() => {
     let g = showAll ? full : connectedOnly(full);
     const q = query.trim().toLowerCase();
-    if (q || env) g = focus(g, (n) => (!env || n.env === env) && (!q || [n.label, n.sub, n.group, ...n.tags].some((x) => x.toLowerCase().includes(q))));
+    if (q || env || health) g = focus(g, (n) => (!env || n.env === env) && (!health || statusOf(n) === health) && (!q || [n.label, n.sub, n.group, ...n.tags].some((x) => x.toLowerCase().includes(q))));
     return g;
   });
   const placed = $derived(layout(graph));
@@ -46,6 +59,8 @@
   const links = $derived(graph.edges.map((e) => ({ ...e, a: nodeById.get(e.from)!, b: nodeById.get(e.to)! })));
   const chosen = $derived(selected ? (nodeById.get(selected) ?? null) : null);
   const chosenLinks = $derived(chosen ? links.filter((l) => l.from === chosen.id || l.to === chosen.id) : []);
+  const behind = $derived(chosen?.type === "host" ? dependents(full, chosen.id) : []);
+  const chosenReport = $derived(chosen?.type === "host" ? reportOf.get(chosen.ref) : undefined);
   const hiddenHosts = $derived(full.nodes.filter((n) => n.type === "host").length - connectedOnly(full).nodes.filter((n) => n.type === "host").length);
 
   // -- pan and zoom -------------------------------------------------------------------------------------
@@ -101,6 +116,8 @@
   const word: Record<GraphNode["type"], string> = { host: "HOST", proxy: "PROXY", tunnel: "TUNNEL", database: "DATABASE" };
   const dot = (n: GraphNode) => {
     if (n.type !== "host") return "";
+    const status = statusOf(n);
+    if (status && status !== "unknown") return { healthy: "fill-success", warning: "fill-warning", critical: "fill-danger", offline: "fill-danger" }[status];
     const h = vaultStore.health[n.ref];
     return h?.state === "up" ? "fill-success" : h?.state === "down" ? "fill-danger" : h ? "fill-warning" : "fill-fg-muted/40";
   };
@@ -126,6 +143,14 @@
       <option value="production">Production</option>
       <option value="staging">Staging</option>
       <option value="development">Development</option>
+    </select>
+    <select class="input h-8 w-32 py-0 text-xs" bind:value={health} aria-label="Health">
+      <option value="">Any health</option>
+      <option value="critical">Critical</option>
+      <option value="warning">Warning</option>
+      <option value="healthy">Healthy</option>
+      <option value="offline">Offline</option>
+      <option value="unknown">Not read</option>
     </select>
     <label class="flex items-center gap-1.5 text-xs text-fg-muted" title="Hosts with no jump host, proxy, tunnel or database are left out, so a long list doesn't bury the picture.">
       <input type="checkbox" class="accent-input" bind:checked={showAll} /> Show hosts with no links{hiddenHosts ? ` (${hiddenHosts})` : ""}
@@ -157,7 +182,7 @@
             {/each}
             {#each graph.nodes as n (n.id)}
               {@const p = placed.get(n.id)!}
-              <g data-node transform="translate({p.x},{p.y})" role="button" tabindex="0" aria-label="{word[n.type]} {n.label}, {n.sub}{n.env ? `, ${n.env}` : ''}" aria-pressed={selected === n.id} class="cursor-pointer outline-none" onclick={() => (selected = selected === n.id ? null : n.id)} onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), (selected = selected === n.id ? null : n.id))}>
+              <g data-node transform="translate({p.x},{p.y})" role="button" tabindex="0" aria-label="{word[n.type]} {n.label}, {n.sub}{n.env ? `, ${n.env}` : ''}{reportOf.has(n.ref) && n.type === 'host' ? `, ${statusOf(n)}` : ''}" aria-pressed={selected === n.id} class="cursor-pointer outline-none" onclick={() => (selected = selected === n.id ? null : n.id)} onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), (selected = selected === n.id ? null : n.id))}>
                 <rect width={NODE_W} height={NODE_H} rx="8" class="fill-panel {selected === n.id ? 'stroke-accent' : (ring[n.env] ?? 'stroke-line')}" stroke-width={selected === n.id ? 2.5 : 1.5} />
                 <text x="12" y="17" class="fill-fg-muted" font-size="9" letter-spacing="0.6">{word[n.type]}</text>
                 {#if n.type === "host"}<circle cx={NODE_W - 14} cy="14" r="4.5" class={dot(n)} />{/if}
@@ -184,6 +209,23 @@
             <button class="btn-secondary py-1 text-xs" onclick={() => (ui.modal = { kind: "host-monitor", id: chosen.ref })}><Activity size={13} /> Monitor</button>
           </div>
         {/if}
+        {#if chosenReport}
+          {@const f = chosenReport.facts}
+          <h3 class="mb-1 mt-4 text-xs font-semibold">Health: <span class="capitalize">{chosenReport.assessment.status}</span></h3>
+          <ul class="space-y-0.5 text-xs text-fg-muted">
+            {#each chosenReport.assessment.findings as finding (finding.rule)}<li>{RULES[finding.rule] ?? finding.rule}</li>{/each}
+            {#if f.containers}<li>Containers: {f.containers.running} of {f.containers.total} running</li>{/if}
+            {#if f.services}<li>Services: {f.services.running} running, {f.services.failing} failed</li>{/if}
+            <li>Read {new Date(chosenReport.collected_at_ms).toLocaleTimeString()}</li>
+          </ul>
+        {/if}
+        {#if behind.length}
+          <h3 class="mb-1 mt-4 text-xs font-semibold">Reached through this host ({behind.length})</h3>
+          <p class="text-xs text-fg-muted">By your saved jump hosts, these cannot be reached that way while it is down.</p>
+          <ul class="mt-1 space-y-0.5 text-xs">
+            {#each behind as n (n.id)}<li><button class="text-left hover:underline" onclick={() => (selected = n.id)}>{n.label}</button></li>{/each}
+          </ul>
+        {/if}
         <h3 class="mb-1 mt-4 text-xs font-semibold">Links ({chosenLinks.length})</h3>
         <ul class="space-y-1 text-xs">
           {#each chosenLinks as l (l.id)}
@@ -195,7 +237,7 @@
       {:else}
         <h2 class="text-sm font-semibold text-fg">What this shows</h2>
         <p class="mt-1 text-xs text-fg-muted">Only links you have saved: a host's jump host, the proxy it goes through, a tunnel rule and the host it runs over, a database reached through a host. Nothing is guessed. Lines run left to right, from where traffic enters to where it ends.</p>
-        <p class="mt-2 text-xs text-fg-muted">Click an item for details. Drag to move around, scroll to zoom. The dot on a host is its last reachability check (Fleet runs them).</p>
+        <p class="mt-2 text-xs text-fg-muted">Click an item for details. Drag to move around, scroll to zoom. The dot on a host is its health as last read by Insights, or else its last reachability check (Fleet runs them).</p>
         <h3 class="mb-1 mt-4 text-xs font-semibold">All links ({links.length})</h3>
         <ul class="space-y-1 text-xs">
           {#each links as l (l.id)}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLUMN, ROW, bounds, buildGraph, connectedOnly, focus, layout, type GraphInput } from "../resources/graph";
+import { COLUMN, ROW, bounds, buildGraph, connectedOnly, dependents, focus, layout, type GraphInput } from "../resources/graph";
 
 const host = (id: string, extra: Partial<GraphInput["hosts"][number]> = {}) => ({ id, label: id, hostname: `${id}.example`, port: 22, env: "", tags: [], group: "", ...extra });
 const input = (over: Partial<GraphInput> = {}): GraphInput => ({ hosts: [], proxies: [], forwards: [], databases: [], ...over });
@@ -74,5 +74,19 @@ describe("laying it out", () => {
     const b = bounds(at);
     expect(b.width).toBeGreaterThan(3 * COLUMN);
     expect(bounds(new Map())).toEqual({ width: 0, height: 0 });
+  });
+});
+
+describe("dependents", () => {
+  it("follows jump links all the way down, once, and nothing else", () => {
+    const g = buildGraph(
+      input({
+        hosts: [host("bastion"), host("mid", { jumpId: "bastion" }), host("leaf", { jumpId: "mid" }), host("other"), host("x", { jumpId: "y" }), host("y", { jumpId: "x" })],
+        forwards: [{ id: "f", label: "F", hostId: "bastion", summary: "" }],
+      }),
+    );
+    expect(dependents(g, "host:bastion").map((n) => n.id).sort()).toEqual(["host:leaf", "host:mid"]);
+    expect(dependents(g, "host:leaf")).toEqual([]);
+    expect(dependents(g, "host:x").map((n) => n.id)).toEqual(["host:y"]);
   });
 });

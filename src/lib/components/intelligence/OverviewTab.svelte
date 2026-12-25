@@ -1,6 +1,7 @@
 <script lang="ts">
   import { byUrgency, RULES, type HealthStatus } from "$lib/intelligence";
   import { intelligence } from "$lib/stores/intelligence.svelte";
+  import { ui } from "$lib/stores/ui.svelte";
   import { vaultStore } from "$lib/stores/vault.svelte";
 
   const hosts = $derived(vaultStore.hosts.filter((h) => !h.data?.protocol || h.data.protocol === "ssh"));
@@ -20,7 +21,7 @@
       {intelligence.collecting ? "Checking…" : `Check ${intelligence.selected.length || ""} selected`}
     </button>
   </div>
-  <p class="mt-1 text-xs text-fg-muted">Reads each host over SSH with fixed read-only commands: host figures, then container and service counts. Nothing runs in the background, and nothing is sent to an AI provider.</p>
+  <p class="mt-1 text-xs text-fg-muted">Reads each host over SSH with fixed read-only commands: host figures, then container and service counts. It runs when you ask, or in the background if you switch that on below. Nothing is sent to an AI provider.</p>
   <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
     <label for="m-every" class="text-fg-muted">Check the selected hosts in the background</label>
     <select id="m-every" class="input h-7 w-auto text-xs" value={String(intelligence.settings?.monitor_interval_minutes ?? 0)}
@@ -43,6 +44,7 @@
   <p class="text-sm" role="status">
     <span class="text-danger">{count("critical") + count("offline")} need attention</span> · <span class="text-warning">{count("warning")} with warnings</span> ·
     <span class="text-success">{count("healthy")} healthy</span> · <span class="text-fg-muted">{count("unknown")} unknown</span>
+    <button type="button" class="btn-ghost ml-2 h-6 px-2 text-xs" onclick={() => (ui.view = "topology")}>Show on the topology map</button>
   </p>
   <ul class="space-y-2">
     {#each reports as r (r.host_id)}

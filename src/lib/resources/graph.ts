@@ -110,6 +110,23 @@ export function connectedOnly(g: Graph): Graph {
   return { nodes: g.nodes.filter((n) => linked.has(n.id)), edges: g.edges };
 }
 
+/** The hosts that are reached through a host: everything behind it along saved jump-host links, however far. If it is
+ *  down, these cannot be reached the saved way. A chain that loops is walked once. */
+export function dependents(g: Graph, nodeId: string): GraphNode[] {
+  const seen = new Set([nodeId]);
+  const queue = [nodeId];
+  while (queue.length) {
+    const from = queue.shift()!;
+    for (const e of g.edges) {
+      if (e.kind !== "jump" || e.from !== from || seen.has(e.to)) continue;
+      seen.add(e.to);
+      queue.push(e.to);
+    }
+  }
+  seen.delete(nodeId);
+  return g.nodes.filter((n) => seen.has(n.id));
+}
+
 /** The graph limited to what matches (and what it is linked to, so a match is shown in context). */
 export function focus(g: Graph, match: (n: GraphNode) => boolean): Graph {
   const keep = new Set(g.nodes.filter(match).map((n) => n.id));
