@@ -42,7 +42,7 @@ export const faqGroups: FaqGroup[] = [
     items: [
       { q: "Does SSHVault need AI?", a: "No. AI is off by default, and the host checks under Insights work without it. Insights arrives in a release after 0.68.0.", doc: { slug: "intelligence", label: "Insights and optional AI" } },
       { q: "What does the AI provider receive?", a: "A summary you can read before it is sent: random references for hosts, their status, which rules fired and, if you choose it, rounded CPU, memory, disk and load figures. A question you type yourself is sent as written, after a check for secrets.", doc: { slug: "intelligence", label: "What is shared", hash: "what-is-shared" } },
-      { q: "Can the AI run commands on my servers?", a: "No. It receives text and answers with text. SSHVault gives it no tools.", doc: { slug: "intelligence", label: "Insights and optional AI" } },
+      { q: "Can the AI run commands on my servers?", a: "No. A provider receives text and answers with text, with no tools. An MCP client you approve gets read-only tools over facts already checked; none can run or change anything.", doc: { slug: "intelligence", label: "Insights and optional AI" } },
     ],
   },
   {

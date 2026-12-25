@@ -108,7 +108,7 @@ export const demoFeatures: DemoFeature[] = [
     name: "Insights and optional AI",
     category: "DevOps Tools",
     icon: BrainCircuit,
-    summary: "Local rules flag full disks, memory pressure and unreachable hosts. Optionally ask your own AI provider, after seeing exactly what would be sent: no host names, addresses or secrets. Arrives after 0.68.0.",
+    summary: "Local rules flag full disks, failed services, unhealthy containers and unreachable hosts, with a timeline. Optionally ask your own AI provider, or let an MCP client (Linux) read what you approve: no host names, addresses or secrets. Arrives after 0.68.0.",
     useCase: "Decide which host to look at first without giving a model access to any of them.",
     status: "Experimental",
     docs: { slug: "intelligence", label: "Insights and optional AI" },

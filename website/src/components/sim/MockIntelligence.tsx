@@ -2,7 +2,7 @@ import { Check, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { demo, hl, SimBadge, SimButton, SimInput, SimLabel, type SimProps } from "./primitives";
 
-const TABS = ["Overview", "AI Assistant", "Providers", "Privacy"];
+const TABS = ["Overview", "Timeline", "AI Assistant", "Providers", "Privacy", "MCP", "Activity"];
 
 function Box({ id, on, label }: { id: string; on?: boolean; label: string }) {
   return (

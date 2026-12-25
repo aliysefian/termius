@@ -7,17 +7,17 @@ order: 10
 
 <Callout type="warning">
 
-This arrives in a release after 0.68.0 and is experimental. The AI provider adapters have been tested only against stand-in servers, not against real providers, and only on Linux.
+This arrives in a release after 0.68.0 and is experimental. The AI provider adapters have been tested only against stand-in servers, not against real providers, and only on Linux. MCP access has not been tried with a real MCP client.
 
 </Callout>
 
-**Insights** in the side rail checks the SSH hosts you choose. It works without AI, and nothing runs in the background.
+**Insights** in the side rail checks the SSH hosts you choose. It works without AI. Hosts are checked when you ask, or in the background if you switch that on.
 
 ## Check your hosts
 
 1. Open **Insights** (or "Go to Infrastructure Intelligence" in the command palette).
 2. Tick the hosts, or **Select all**.
-3. Press **Check**. Each host is read once over SSH with the same read-only script as host monitoring.
+3. Press **Check**. Each host is read once over SSH with fixed read-only commands: host figures, and counts of Docker or Podman containers and systemd services. Their names are not collected.
 
 Hosts that need attention are listed first, each with its findings and what to look at next. A host read for the first time may show no CPU figure; check it again. Readings are Linux-only.
 
@@ -30,9 +30,21 @@ Hosts that need attention are listed first, each with its findings and what to l
 | Load per CPU | 150% | 300% |
 | I/O wait | 20% | |
 | CPU temperature | 85 °C | 95 °C |
+| Disk growth in about a day | 5 points | |
+| Unhealthy or restarting containers | 1 | |
+| Failed services | 1 | 5 |
+| Restarting services | 1 | |
 | Host could not be read | | yes |
 
 The score is 100, less 30 for each critical finding and 10 for each warning.
+
+## History and topology
+
+**Timeline** lists what changed between saved checks and compares a host with an earlier one. History is encrypted with your vault key and kept for 7 days unless you change it. A change following another does not show that it caused it.
+
+Under **Check the selected hosts in the background** choose 15 minutes, an hour or 6 hours. It is off by default and runs only while SSHVault is open and unlocked.
+
+**Show on the topology map** colours hosts by health and, for a host you click, lists what is reached through it by your saved jump hosts.
 
 ## Switch on AI (optional)
 
@@ -76,17 +88,35 @@ To type your own question, tick **Allow free-text questions** under Privacy. You
 | Privacy profile | Sent |
 |---|---|
 | **Strict** (default) | Host status and which rules fired |
-| **Infrastructure Health** | Also CPU, memory, disk and load, rounded to 5% |
+| **Infrastructure Health** | Also CPU, memory, disk and load rounded to 5%, and container and service counts |
 | **Custom Restricted** | The categories you tick |
 
 No profile shares host names, addresses, user names, passwords, keys, logs, files, command output or environment variables. The model cannot run commands or change anything.
 
-## Switching off and history
+## Connect an MCP client
 
-Untick **Enable AI** to cancel any request and stop all contact with providers. Locking the vault does the same for a request in progress and forgets the readings and answers. **Activity** lists what was sent or refused, with token counts, and no questions or answers.
+**Linux only** (kernel 6.7 or newer). An AI program on your computer can read the health facts you approve.
+
+1. Switch on **Enable AI** and **Enable external AI**, then on **Insights → MCP** tick **Allow MCP clients**.
+2. Copy the configuration shown there into your program. It holds no password or token.
+3. When the program connects, choose what it may read, which hosts and for how long, then **Approve**.
+
+The tools only read what was last checked: status, findings, rounded figures, counts, history and jump-host links, by permission and privacy profile. None can run a command, read a file or change anything. **Revoke** ends a session, and so does locking the vault.
+
+The small program your client starts runs in a sandbox with no file, network or program access.
+
+<Callout type="warning">
+
+SSHVault controls only what it hands out. It cannot limit what else your AI program does on your computer; set that in the program itself. What it has read, it can keep and send elsewhere.
+
+</Callout>
+
+## Switching off and activity
+
+Untick **Enable AI** to cancel any request, stop all contact with providers and end every MCP session. Locking the vault does the same for a request in progress and forgets the readings and answers. **Activity** lists what was sent or refused, with token counts, and no questions or answers.
 
 ## Limits
 
-- No history, charts, topology or incidents yet, and no checks of containers, services, certificates, databases or backups.
-- There is no MCP server, so outside AI agents cannot connect.
-- The AI code is separated from the vault within the app, but not by the operating system. More in [the privacy guarantees](https://github.com/aliysefian/termius/blob/main/docs/intelligence/PRIVACY_GUARANTEES.md) and [known limitations](https://github.com/aliysefian/termius/blob/main/docs/intelligence/KNOWN_LIMITATIONS.md).
+- No charts or incidents, and no checks of certificates, databases, backups or Kubernetes.
+- MCP is not available on Windows or macOS.
+- The code that talks to AI providers is separated from the vault within the app, but not by the operating system. More in [the privacy guarantees](https://github.com/aliysefian/termius/blob/main/docs/intelligence/PRIVACY_GUARANTEES.md) and [known limitations](https://github.com/aliysefian/termius/blob/main/docs/intelligence/KNOWN_LIMITATIONS.md).
