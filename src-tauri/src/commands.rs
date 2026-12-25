@@ -3181,5 +3181,16 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     });
     // The tray icon that keeps the app running when its window is closed (none where the system has no tray).
     tray::install(app);
+    // Background health checks, off unless switched on: a tick that does nothing until there is something due.
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let mut last = None;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            if let Some(state) = handle.try_state::<AppState>() {
+                intelligence::background(&state, &mut last).await;
+            }
+        }
+    });
     Ok(())
 }

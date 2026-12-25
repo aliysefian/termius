@@ -18,9 +18,10 @@
     { key: "services", label: "Service counts" },
     { key: "findings", label: "Rule findings" },
   ];
-  type Flag = "intelligence_enabled" | "ai_enabled" | "external_ai_enabled" | "approve_every_request" | "allow_free_text";
+  type Flag = "history_enabled" | "intelligence_enabled" | "ai_enabled" | "external_ai_enabled" | "approve_every_request" | "allow_free_text";
   const SWITCHES: { key: Flag; label: string; text: string; needsAi?: boolean }[] = [
     { key: "intelligence_enabled", label: "Infrastructure Intelligence", text: "Local health checks and rules. Works without AI." },
+    { key: "history_enabled", label: "Keep history", text: "Save each check, encrypted with your vault key, for the timeline and growth rules." },
     { key: "ai_enabled", label: "Enable AI", text: "Off: no provider is contacted, and switching off cancels anything running." },
     { key: "external_ai_enabled", label: "Enable external AI", text: "Allow providers that are not a model server on this computer.", needsAi: true },
     { key: "approve_every_request", label: "Approve every request", text: "The first request to a new external provider always needs approval.", needsAi: true },
@@ -64,5 +65,6 @@
   <div><label class="label" for="l-rate">Requests per minute</label><input id="l-rate" type="number" min="1" max="60" class="input h-9 text-sm" value={s.requests_per_minute} onchange={(e) => { const v = Number(e.currentTarget.value) || 6; save((n) => (n.requests_per_minute = v)); }} /></div>
   <div><label class="label" for="l-budget">Daily token budget</label><input id="l-budget" type="number" min="0" class="input h-9 text-sm" placeholder="No limit" value={s.daily_token_budget ?? ""} onchange={(e) => { const v = e.currentTarget.value === "" ? null : Math.max(0, Math.floor(Number(e.currentTarget.value))); save((n) => (n.daily_token_budget = v)); }} /></div>
   <div><label class="label" for="l-keep">Keep activity (days)</label><input id="l-keep" type="number" min="1" max="365" class="input h-9 text-sm" value={s.audit_retention_days} onchange={(e) => { const v = Number(e.currentTarget.value) || 30; save((n) => (n.audit_retention_days = v)); }} /></div>
+  <div><label class="label" for="l-hist">Keep history (days)</label><input id="l-hist" type="number" min="1" max="90" class="input h-9 text-sm" value={s.history_retention_days} onchange={(e) => { const v = Number(e.currentTarget.value) || 7; save((n) => (n.history_retention_days = v)); }} /></div>
   <p class="col-span-full text-xs text-fg-muted">The token budget counts only what providers report, by UTC day. A provider that reports nothing is not limited by it.</p>
 </section>

@@ -39,6 +39,8 @@ pub struct HostFacts {
     pub cpu_temp_c: Option<f64>,
     pub containers: Option<Counts>,
     pub services: Option<Counts>,
+    /// Percentage points the fullest disk grew over about a day, from the snapshot history.
+    pub disk_growth_pct: Option<f64>,
     /// How long ago the figures were taken.
     pub age_secs: u64,
 }
@@ -88,6 +90,7 @@ pub enum RuleId {
     ContainerRestarting,
     ServiceFailed,
     ServiceRestarting,
+    DiskGrowing,
 }
 
 impl RuleId {
@@ -96,7 +99,7 @@ impl RuleId {
             Self::HostUnreachable => Category::Availability,
             Self::CpuHigh => Category::Cpu,
             Self::MemoryHigh | Self::SwapHigh => Category::Memory,
-            Self::DiskFull => Category::Disk,
+            Self::DiskFull | Self::DiskGrowing => Category::Disk,
             Self::LoadHigh | Self::IoWaitHigh => Category::Load,
             Self::CpuHot => Category::Temperature,
             Self::ContainerUnhealthy | Self::ContainerRestarting => Category::Containers,
@@ -119,6 +122,7 @@ impl RuleId {
             Self::ContainerRestarting => "Read the restarting container's logs for why it exits.",
             Self::ServiceFailed => "Open Ops, Services for this host and read the failed unit's journal.",
             Self::ServiceRestarting => "Read the journal of the unit that keeps restarting.",
+            Self::DiskGrowing => "Compare the fullest filesystem with yesterday: find what is writing.",
         }
     }
 }
@@ -153,7 +157,7 @@ pub fn assess(f: &HostFacts) -> Assessment {
         Reading::Ok => {}
     }
     let n = |v: Option<Counts>, pick: fn(Counts) -> u32| v.map(|c| f64::from(pick(c)));
-    let checks: [Check; 11] = [
+    let checks: [Check; 12] = [
         (RuleId::CpuHigh, f.cpu_pct, 90.0, Some(98.0)),
         (RuleId::MemoryHigh, f.memory_pct, 85.0, Some(95.0)),
         (RuleId::SwapHigh, f.swap_pct, 50.0, None),
@@ -165,6 +169,7 @@ pub fn assess(f: &HostFacts) -> Assessment {
         (RuleId::ContainerRestarting, n(f.containers, |c| c.restarting), 1.0, None),
         (RuleId::ServiceFailed, n(f.services, |c| c.failing), 1.0, Some(5.0)),
         (RuleId::ServiceRestarting, n(f.services, |c| c.restarting), 1.0, None),
+        (RuleId::DiskGrowing, f.disk_growth_pct, 5.0, None),
     ];
     let measured = checks.iter().any(|c| c.1.is_some_and(f64::is_finite));
     let findings: Vec<Finding> = checks

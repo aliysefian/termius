@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { intelligence, type IntelTab } from "$lib/stores/intelligence.svelte";
   import OverviewTab from "./OverviewTab.svelte";
+  import TimelineTab from "./TimelineTab.svelte";
   import AssistantTab from "./AssistantTab.svelte";
   import ProvidersTab from "./ProvidersTab.svelte";
   import PrivacyTab from "./PrivacyTab.svelte";
@@ -10,6 +11,7 @@
 
   const tabs = $derived<{ id: IntelTab; label: string }[]>([
     { id: "overview", label: "Overview" },
+    { id: "timeline", label: "Timeline" },
     ...(intelligence.settings?.ai_enabled ? [{ id: "assistant" as const, label: "AI Assistant" }] : []),
     { id: "providers", label: "Providers" },
     { id: "privacy", label: "Privacy" },
@@ -52,6 +54,7 @@
       {#if intelligence.error}<p class="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">{intelligence.error}</p>{/if}
       {#if !intelligence.view}<p class="text-sm text-fg-muted">Loading…</p>
       {:else if tab === "assistant"}<AssistantTab />
+      {:else if tab === "timeline"}<TimelineTab />
       {:else if tab === "providers"}<ProvidersTab />
       {:else if tab === "privacy"}<PrivacyTab />
       {:else if tab === "activity"}<ActivityTab />

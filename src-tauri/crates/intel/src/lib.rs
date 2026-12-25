@@ -17,6 +17,7 @@ pub mod audit;
 pub mod contract;
 pub mod destination;
 pub mod gateway;
+pub mod history;
 pub mod identity;
 pub mod providers;
 pub mod rules;

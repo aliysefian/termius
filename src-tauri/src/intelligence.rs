@@ -8,11 +8,13 @@ use std::sync::{Arc, Mutex};
 
 use sshvault_intel::audit::AuditLog;
 use sshvault_intel::gateway::Gateway;
+use sshvault_intel::history::History;
 use sshvault_intel::rules::{HostFacts, Reading};
 use sshvault_intel::secrets::{SecretError, SecretStore, StoredKey};
 use sshvault_intel::settings::Settings;
 use uuid::Uuid;
 
+use crate::crypto::{self, MasterKey};
 use crate::hostmetrics::model::{Platform, Sample};
 
 /// Apart from the vault's own keychain entries (`SSHVault`).
@@ -65,6 +67,10 @@ pub fn facts(s: &Sample, age_secs: u64) -> HostFacts {
     }
 }
 
+fn history_aad(vault: Uuid) -> Vec<u8> {
+    format!("sshvault.intelligence.history/{vault}").into_bytes()
+}
+
 /// One host's last collection, kept in memory until the vault locks.
 #[derive(Clone)]
 pub struct Collected {
@@ -80,6 +86,8 @@ pub struct Intelligence {
     pub gateway: Arc<Gateway>,
     pub audit: AuditLog,
     pub collected: Mutex<HashMap<Uuid, Collected>>,
+    /// The open vault's snapshots, once read. Forgotten on lock.
+    history: Mutex<Option<(Uuid, History)>>,
 }
 
 impl Intelligence {
@@ -89,7 +97,7 @@ impl Intelligence {
 
     pub fn with_secrets(config_dir: &Path, secrets: Arc<dyn SecretStore>) -> Self {
         let dir = config_dir.join("intelligence");
-        Self { settings: Mutex::new(Settings::load(&dir)), gateway: Arc::new(Gateway::new(secrets)), audit: AuditLog::new(&dir), collected: Mutex::default(), dir }
+        Self { settings: Mutex::new(Settings::load(&dir)), gateway: Arc::new(Gateway::new(secrets)), audit: AuditLog::new(&dir), collected: Mutex::default(), history: Mutex::default(), dir }
     }
 
     pub fn settings(&self) -> Settings {
@@ -107,6 +115,35 @@ impl Intelligence {
     pub fn lock(&self) {
         self.gateway.revoke_all();
         self.collected.lock().unwrap_or_else(|p| p.into_inner()).clear();
+        *self.history.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    fn history_path(&self, vault: Uuid) -> std::path::PathBuf {
+        self.dir.join(format!("history-{vault}.bin"))
+    }
+
+    /// Run `f` on the vault's snapshot history, reading it first if needed. A file that cannot be decrypted or parsed
+    /// is an empty history. With `write`, the result is sealed with the vault key and saved.
+    pub fn with_history<R>(&self, vault: Uuid, key: &MasterKey, write: bool, f: impl FnOnce(&mut History) -> R) -> std::io::Result<R> {
+        let mut slot = self.history.lock().unwrap_or_else(|p| p.into_inner());
+        if slot.as_ref().is_none_or(|(id, _)| *id != vault) {
+            let loaded = std::fs::read(self.history_path(vault))
+                .ok()
+                .and_then(|b| crypto::decrypt(key, &b, &history_aad(vault)).ok())
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or_default();
+            *slot = Some((vault, loaded));
+        }
+        let (_, history) = slot.as_mut().expect("just filled");
+        let out = f(history);
+        if write {
+            let sealed = crypto::encrypt(key, &serde_json::to_vec(history)?, &history_aad(vault)).map_err(|e| std::io::Error::other(e.to_string()))?;
+            std::fs::create_dir_all(&self.dir)?;
+            let tmp = self.history_path(vault).with_extension("tmp");
+            std::fs::write(&tmp, sealed)?;
+            std::fs::rename(tmp, self.history_path(vault))?;
+        }
+        Ok(out)
     }
 }
 
@@ -114,6 +151,21 @@ impl Intelligence {
 mod tests {
     use super::*;
     use crate::hostmetrics::model::*;
+
+    #[test]
+    fn history_is_sealed_with_the_vault_key_and_forgotten_on_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let intel = Intelligence::new(dir.path());
+        let (vault, key, host) = (Uuid::new_v4(), MasterKey::generate(), Uuid::new_v4());
+        let facts = HostFacts { reading: Reading::Ok, disk_pct: Some(50.0), ..Default::default() };
+        intel.with_history(vault, &key, true, |h| h.push(host, 1_000_000, facts, 7)).unwrap();
+        let file = std::fs::read(dir.path().join(format!("intelligence/history-{vault}.bin"))).unwrap();
+        assert!(!String::from_utf8_lossy(&file).contains(&host.to_string()));
+        intel.lock();
+        assert_eq!(intel.with_history(vault, &key, false, |h| h.points(host).len()).unwrap(), 1);
+        intel.lock();
+        assert_eq!(intel.with_history(vault, &MasterKey::generate(), false, |h| h.points(host).len()).unwrap(), 0);
+    }
 
     /// Server-controlled strings in a reading must not survive into the facts, which have no place for them.
     #[test]

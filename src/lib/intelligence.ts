@@ -43,6 +43,10 @@ export interface Settings {
   requests_per_minute: number;
   daily_token_budget: number | null;
   audit_retention_days: number;
+  history_enabled: boolean;
+  history_retention_days: number;
+  monitor_interval_minutes: number;
+  monitored_hosts: string[];
 }
 
 export interface SettingsView {
@@ -59,6 +63,73 @@ export interface HostReport {
   assessment: { status: HealthStatus; score: number | null; findings: { rule: string; severity: "warning" | "critical"; observed: number | null; threshold: number | null }[] };
   investigations: string[];
   error: string | null;
+}
+
+export type Change =
+  | { kind: "status"; from: HealthStatus; to: HealthStatus }
+  | { kind: "appeared" | "resolved"; rule: string }
+  | { kind: "containers" | "services"; from: number; to: number };
+
+export interface Timeline {
+  events: { host_id: string; at_ms: number; change: Change }[];
+  snapshots: number;
+}
+
+export interface Snapshot {
+  at_ms: number;
+  facts: { reading: string; cpu_pct: number | null; memory_pct: number | null; disk_pct: number | null; load_per_cpu_pct: number | null; containers: Counts | null; services: Counts | null };
+}
+
+export interface Comparison {
+  then: Snapshot | null;
+  now: Snapshot | null;
+}
+
+export const RULES: Record<string, string> = {
+  host_unreachable: "Could not be read",
+  cpu_high: "High CPU",
+  memory_high: "High memory",
+  swap_high: "Swap in use",
+  disk_full: "Disk filling up",
+  disk_growing: "Disk growing fast",
+  load_high: "High load",
+  io_wait_high: "Waiting on disk",
+  cpu_hot: "CPU running hot",
+  container_unhealthy: "Unhealthy containers",
+  container_restarting: "Containers restarting",
+  service_failed: "Failed services",
+  service_restarting: "Services restarting",
+};
+
+export function describeChange(c: Change): string {
+  switch (c.kind) {
+    case "status":
+      return `Health changed from ${c.from} to ${c.to}`;
+    case "appeared":
+      return `New: ${RULES[c.rule] ?? c.rule}`;
+    case "resolved":
+      return `Cleared: ${RULES[c.rule] ?? c.rule}`;
+    case "containers":
+      return `Running containers ${c.from} → ${c.to}`;
+    case "services":
+      return `Running services ${c.from} → ${c.to}`;
+  }
+}
+
+/** The figures of two snapshots side by side. A missing figure is shown as unknown, never as zero. */
+export function compareRows(c: Comparison): { label: string; then: string; now: string }[] {
+  const pct = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${Math.round(v)}%`);
+  const count = (v: Counts | null | undefined) => (v ? `${v.running}/${v.total}, ${v.failing} failing` : "–");
+  const a = c.then?.facts;
+  const b = c.now?.facts;
+  return [
+    { label: "CPU", then: pct(a?.cpu_pct), now: pct(b?.cpu_pct) },
+    { label: "Memory", then: pct(a?.memory_pct), now: pct(b?.memory_pct) },
+    { label: "Fullest disk", then: pct(a?.disk_pct), now: pct(b?.disk_pct) },
+    { label: "Load per CPU", then: pct(a?.load_per_cpu_pct), now: pct(b?.load_per_cpu_pct) },
+    { label: "Containers", then: count(a?.containers), now: count(b?.containers) },
+    { label: "Services", then: count(a?.services), now: count(b?.services) },
+  ];
 }
 
 export interface Preview {

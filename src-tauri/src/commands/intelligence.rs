@@ -101,6 +101,17 @@ pub async fn intel_collect(state: State<'_, AppState>, window: WebviewWindow, ho
     if host_ids.len() > sshvault_intel::contract::MAX_HOSTS {
         return Err(ApiError::new("validation", "Choose at most 100 hosts."));
     }
+    collect(&state, host_ids).await?;
+    Ok(reports(&state))
+}
+
+/// The open vault's id and key, to seal the snapshot history.
+fn vault_key(state: &AppState) -> ApiResult<(Uuid, crate::crypto::MasterKey)> {
+    Ok(state.session.with_vault(|v| Ok((v.vault_id(), v.master_key().clone())))?)
+}
+
+/// Read hosts and keep the result. Shared by the button and the background check.
+async fn collect(state: &AppState, host_ids: Vec<Uuid>) -> ApiResult<()> {
     let mut tasks = tokio::task::JoinSet::new();
     for id in host_ids {
         let (metrics, host) = (Arc::clone(&state.hostmetrics), Arc::clone(&state.alert_host));
@@ -132,9 +143,81 @@ pub async fn intel_collect(state: State<'_, AppState>, window: WebviewWindow, ho
             Err(e @ (MetricsError::Exec { .. } | MetricsError::Timeout)) => Collected { facts: HostFacts { reading: Reading::Unreachable, ..Default::default() }, at_ms, error: Some(e.to_string()) },
             Err(e) => Collected { facts: HostFacts::default(), at_ms, error: Some(e.to_string()) },
         };
+        let mut collected = collected;
+        let settings = state.intel.settings();
+        let (vault, key) = vault_key(state)?;
+        let kept = state.intel.with_history(vault, &key, settings.history_enabled, |h| {
+            collected.facts.disk_growth_pct = h.disk_growth(id, at_ms, collected.facts.disk_pct);
+            if settings.history_enabled {
+                h.push(id, at_ms, collected.facts, settings.history_retention_days);
+            }
+        });
+        kept.map_err(io)?;
         state.intel.collected.lock().unwrap_or_else(|p| p.into_inner()).insert(id, collected);
     }
-    Ok(reports(&state))
+    Ok(())
+}
+
+/// Check the monitored hosts if they are due. Called about twice a minute; does nothing unless monitoring is switched
+/// on and the vault is open.
+pub async fn background(state: &AppState, last: &mut Option<std::time::Instant>) {
+    let s = state.intel.settings();
+    let every = u64::from(s.monitor_interval_minutes) * 60;
+    if !s.intelligence_enabled || every == 0 || s.monitored_hosts.is_empty() || state.session.with_vault(|_| Ok(())).is_err() {
+        *last = None;
+        return;
+    }
+    if last.is_some_and(|t| t.elapsed().as_secs() < every) {
+        return;
+    }
+    *last = Some(std::time::Instant::now());
+    // A failure is recorded per host; a lock while reading just ends the round.
+    let _ = collect(state, s.monitored_hosts).await;
+}
+
+#[derive(Serialize)]
+pub struct Timeline {
+    events: Vec<sshvault_intel::history::Event>,
+    snapshots: usize,
+}
+
+#[tauri::command]
+pub fn intel_timeline(state: State<'_, AppState>, window: WebviewWindow, hours: u32) -> ApiResult<Timeline> {
+    guard(&state, &window)?;
+    let (vault, key) = vault_key(&state)?;
+    let since = now_ms().saturating_sub(u64::from(hours.clamp(1, 24 * 365)) * 3_600_000);
+    state
+        .intel
+        .with_history(vault, &key, false, |h| Timeline { events: h.events(since), snapshots: h.latest().map(|(id, _)| h.points(id).iter().filter(|p| p.at_ms >= since).count()).sum() })
+        .map_err(io)
+}
+
+#[derive(Serialize)]
+pub struct Comparison {
+    then: Option<sshvault_intel::history::Point>,
+    now: Option<sshvault_intel::history::Point>,
+}
+
+/// A host's newest snapshot beside the one from `hours` earlier.
+#[tauri::command]
+pub fn intel_compare(state: State<'_, AppState>, window: WebviewWindow, host_id: Uuid, hours: u32) -> ApiResult<Comparison> {
+    guard(&state, &window)?;
+    let (vault, key) = vault_key(&state)?;
+    state
+        .intel
+        .with_history(vault, &key, false, |h| {
+            let now = h.points(host_id).last().copied();
+            let then = now.and_then(|n| h.at(host_id, n.at_ms.saturating_sub(u64::from(hours.clamp(1, 24 * 365)) * 3_600_000)));
+            Comparison { then, now }
+        })
+        .map_err(io)
+}
+
+#[tauri::command]
+pub fn intel_history_clear(state: State<'_, AppState>, window: WebviewWindow) -> ApiResult<()> {
+    guard(&state, &window)?;
+    let (vault, key) = vault_key(&state)?;
+    state.intel.with_history(vault, &key, true, |h| *h = Default::default()).map_err(io)
 }
 
 #[derive(Serialize)]
@@ -188,6 +271,11 @@ fn accept(mut new: Settings, old: &Settings) -> ApiResult<Settings> {
     new.default_provider = new.default_provider.filter(|d| ids.contains(d));
     new.requests_per_minute = new.requests_per_minute.clamp(1, 60);
     new.audit_retention_days = new.audit_retention_days.clamp(1, 365);
+    new.history_retention_days = new.history_retention_days.clamp(1, 90);
+    if new.monitor_interval_minutes != 0 {
+        new.monitor_interval_minutes = new.monitor_interval_minutes.clamp(5, 1440);
+    }
+    new.monitored_hosts.truncate(sshvault_intel::contract::MAX_HOSTS);
     Ok(new)
 }
 

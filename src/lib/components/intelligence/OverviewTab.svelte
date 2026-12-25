@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { byUrgency, type HealthStatus } from "$lib/intelligence";
+  import { byUrgency, RULES, type HealthStatus } from "$lib/intelligence";
   import { intelligence } from "$lib/stores/intelligence.svelte";
   import { vaultStore } from "$lib/stores/vault.svelte";
 
@@ -9,7 +9,6 @@
   const name = (id: string) => vaultStore.hostById.get(id)?.data?.label ?? "Removed host";
   const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v)}%`);
   const COLOR: Record<HealthStatus, string> = { healthy: "text-success", warning: "text-warning", critical: "text-danger", offline: "text-danger", unknown: "text-fg-muted" };
-  const RULES: Record<string, string> = { host_unreachable: "Could not be read", cpu_high: "High CPU", memory_high: "High memory", swap_high: "Swap in use", disk_full: "Disk filling up", load_high: "High load", io_wait_high: "Waiting on disk", cpu_hot: "CPU running hot", container_unhealthy: "Unhealthy containers", container_restarting: "Containers restarting", service_failed: "Failed services", service_restarting: "Services restarting" };
   const all = $derived(hosts.length > 0 && hosts.every((h) => intelligence.selected.includes(h.id)));
 </script>
 
@@ -22,6 +21,14 @@
     </button>
   </div>
   <p class="mt-1 text-xs text-fg-muted">Reads each host over SSH with fixed read-only commands: host figures, then container and service counts. Nothing runs in the background, and nothing is sent to an AI provider.</p>
+  <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+    <label for="m-every" class="text-fg-muted">Check the selected hosts in the background</label>
+    <select id="m-every" class="input h-7 w-auto text-xs" value={String(intelligence.settings?.monitor_interval_minutes ?? 0)}
+      onchange={(e) => { const every = Number(e.currentTarget.value); const hostIds = [...intelligence.selected]; void intelligence.save((s) => { s.monitor_interval_minutes = every; if (hostIds.length) s.monitored_hosts = hostIds; }); }}>
+      <option value="0">Off</option><option value="15">Every 15 minutes</option><option value="60">Every hour</option><option value="360">Every 6 hours</option>
+    </select>
+    {#if intelligence.settings?.monitor_interval_minutes}<span class="text-fg-muted" role="status">{intelligence.settings.monitored_hosts.length} host(s), only while SSHVault is open and unlocked</span>{/if}
+  </div>
   {#if !intelligence.settings?.intelligence_enabled}<p class="mt-2 text-xs text-warning">Infrastructure Intelligence is switched off under Privacy.</p>{/if}
   <div class="mt-3 grid max-h-48 grid-cols-3 gap-1 overflow-auto max-md:grid-cols-2">
     {#each hosts as h (h.id)}

@@ -134,6 +134,12 @@ pub struct Settings {
     pub requests_per_minute: u32,
     pub daily_token_budget: Option<u64>,
     pub audit_retention_days: u16,
+    /// Keep a snapshot of each check, encrypted, on this computer.
+    pub history_enabled: bool,
+    pub history_retention_days: u16,
+    /// Minutes between checks of the monitored hosts while the app is open and unlocked; 0 is off.
+    pub monitor_interval_minutes: u32,
+    pub monitored_hosts: Vec<Uuid>,
 }
 
 impl Default for Settings {
@@ -151,6 +157,10 @@ impl Default for Settings {
             requests_per_minute: 6,
             daily_token_budget: None,
             audit_retention_days: 30,
+            history_enabled: true,
+            history_retention_days: 7,
+            monitor_interval_minutes: 0,
+            monitored_hosts: Vec::new(),
         }
     }
 }

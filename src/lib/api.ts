@@ -390,6 +390,9 @@ export const intelligence = {
     return invoke<import("./intelligence").Answer>("intel_send", { id, approved, onText: channel });
   },
   cancel: () => invoke<void>("intel_cancel"),
+  timeline: (hours: number) => invoke<import("./intelligence").Timeline>("intel_timeline", { hours }),
+  compare: (hostId: Uuid, hours: number) => invoke<import("./intelligence").Comparison>("intel_compare", { hostId, hours }),
+  clearHistory: () => invoke<void>("intel_history_clear"),
   audit: () => invoke<import("./intelligence").AuditEntry[]>("intel_audit"),
   clearAudit: () => invoke<void>("intel_audit_clear"),
 };

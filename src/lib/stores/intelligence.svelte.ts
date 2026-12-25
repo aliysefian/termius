@@ -4,7 +4,7 @@ import * as api from "$lib/api";
 import { errorMessage } from "$lib/types";
 import type { HostReport, Preview, Question, Settings, SettingsView } from "$lib/intelligence";
 
-export type IntelTab = "overview" | "assistant" | "providers" | "privacy" | "activity";
+export type IntelTab = "overview" | "timeline" | "assistant" | "providers" | "privacy" | "activity";
 
 export interface Turn {
   question: string;

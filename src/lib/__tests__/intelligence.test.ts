@@ -65,3 +65,14 @@ describe("the store", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 });
+
+describe("history", () => {
+  it("shows an unknown figure as unknown and names rule changes", async () => {
+    const { compareRows, describeChange } = await import("../intelligence");
+    const facts = { reading: "Ok", cpu_pct: null, memory_pct: 40.4, disk_pct: 91, load_per_cpu_pct: null, containers: { total: 3, running: 2, failing: 1, restarting: 0 }, services: null };
+    const rows = compareRows({ then: null, now: { at_ms: 1, facts } });
+    expect(rows[0]).toEqual({ label: "CPU", then: "–", now: "–" });
+    expect(rows[4].now).toBe("2/3, 1 failing");
+    expect(describeChange({ kind: "appeared", rule: "disk_full" })).toBe("New: Disk filling up");
+  });
+});
