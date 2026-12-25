@@ -6,6 +6,12 @@ authors = ["Ali Yousefian"]
 license = "MIT"
 edition = "2021"
 
+[workspace]
+members = ["crates/intel"]
+# `cargo test` and `cargo clippy` here cover both.
+default-members = [".", "crates/intel"]
+exclude = ["vendor"]
+
 [lib]
 name = "sshvault_lib"
 # Only the desktop binary links this. "staticlib" and "cdylib" exist for
@@ -16,6 +22,8 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Infrastructure intelligence and the AI boundary. It does not depend on this crate, so it cannot reach the vault.
+sshvault-intel = { path = "crates/intel" }
 encoding_rs = "0.8"
 des = "0.9"
 # Reading the passwords MobaXterm saves (AES, already in the build through russh).

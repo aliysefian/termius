@@ -7184,6 +7184,7 @@ dependencies = [
  "serialport",
  "sha1 0.10.7",
  "sha2 0.10.9",
+ "sshvault-intel",
  "subtle",
  "suppaftp",
  "tauri",
@@ -7207,6 +7208,24 @@ dependencies = [
  "uuid",
  "windows-sys 0.59.0",
  "x509-cert",
+ "zeroize",
+]
+
+[[package]]
+name = "sshvault-intel"
+version = "0.1.0"
+dependencies = [
+ "rand 0.8.8",
+ "regex",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
  "zeroize",
 ]
 
@@ -9997,6 +10016,7 @@ version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13c156562582aa81c60cb29407084cdb54c4164760106ab78e6c5b0858cf64e"
 dependencies = [
+ "serde",
  "zeroize_derive",
 ]
 
