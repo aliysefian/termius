@@ -10,6 +10,10 @@
 - Selected hosts are read over SSH; a check in progress is not cancelled by switching Intelligence off.
 - One reading per host: rates such as CPU can be blank on the first check. Check again.
 - Readings are Linux-only.
+- Containers: Docker and Podman only (no Kubernetes); only what the login user may see. Services: systemd system units only.
+- No TLS, database, backup or network-health collection.
+- History compares consecutive checks: what happened between two is not seen.
+- MCP: Linux 6.7+ only; not tried with a real MCP client; no notification outside the MCP tab when a client is waiting.
 - Token budget counts only reported usage.
 - English only, apart from the rail label.
 - See `PRIVACY_GUARANTEES.md` and `CROSS_PLATFORM_SECURITY.md`.

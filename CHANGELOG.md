@@ -6,7 +6,9 @@ View changelog**.
 
 ## Unreleased
 
-- **New (experimental):** **Insights**, a side-rail page that checks the SSH hosts you choose and flags full disks, memory, CPU and load pressure, hot CPUs and hosts that could not be read, with what to look at next. It needs no AI and never runs in the background.
+- **New (experimental):** **Insights**, a side-rail page that checks the SSH hosts you choose and flags full disks, memory, CPU and load pressure, hot CPUs, unhealthy containers, failed services, fast-growing disks and hosts that could not be read, with what to look at next. It needs no AI. Checks run when you ask, or in the background if you switch that on.
+- **New (experimental):** encrypted check history with a **Timeline**, and health and "what is reached through this host" on the **Topology** map.
+- **New (experimental, Linux):** **read-only MCP access**, off by default. Each client session waits for your approval of what it may read, which hosts and how long. The adapter runs sandboxed.
 - **New (experimental):** **optional AI**, off by default. Use your own provider (Sub2API, OpenAI, Anthropic, Gemini, OpenRouter, a local model server and others) to interpret those findings. You see the exact request before it is sent; host names, addresses, credentials, logs and files are never part of it, and the model cannot run anything. API keys are kept in the system keychain. The provider adapters have not yet been tried against real providers.
 
 ## 0.68.0 - 2026-12-13

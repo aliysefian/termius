@@ -1111,10 +1111,14 @@ The side-rail entry **Insights** (command palette: "Go to Infrastructure Intelli
 ### Check your hosts
 
 1. On **Overview**, tick hosts or choose **Select all**.
-2. Choose **Check**. Each host is read once with the host monitoring script. Nothing runs in the background and no AI is involved.
+2. Choose **Check**. Each host is read once with fixed read-only commands: host figures, and counts of containers and services. No AI is involved.
 3. Hosts needing attention come first. Each finding says which limit was crossed and what to look at next.
 
 A first reading can lack a CPU figure; check again. Readings are Linux-only. Limits and scoring are listed in [INFRASTRUCTURE_INTELLIGENCE.md](intelligence/INFRASTRUCTURE_INTELLIGENCE.md).
+
+### Over time and on the map
+
+**Timeline** lists what changed between saved checks and compares a host with an earlier one. History is kept encrypted for 7 days unless you change it under **Privacy**. To check without pressing anything, choose an interval under **Check the selected hosts in the background** (off by default; only while SSHVault is open and unlocked). **Show on the topology map** colours hosts by health and shows what is reached through each.
 
 ### Use AI
 
@@ -1125,7 +1129,13 @@ A first reading can lack a CPU figure; check again. Readings are Linux-only. Lim
 
 Keys are kept in the system keychain. Under the default **Strict** profile only host status and fired rules are sent; **Infrastructure Health** adds rounded figures. Host names, addresses, credentials, logs and files are never part of a request. Typing your own question needs **Allow free-text questions**, and what you type is sent as written after a check.
 
-Untick **Enable AI** to stop all contact with providers. See the [privacy guarantees](intelligence/PRIVACY_GUARANTEES.md), [provider setup](intelligence/AI_PROVIDER_CONFIGURATION.md) and [known limitations](intelligence/KNOWN_LIMITATIONS.md).
+Untick **Enable AI** to stop all contact with providers and end every MCP session.
+
+### Connect an MCP client (Linux)
+
+An AI program on this computer can read the health facts you approve. On **MCP**, tick **Allow MCP clients**, copy the configuration into the program, then approve its request: what it may read, which hosts, how long. It cannot run or change anything through SSHVault, but SSHVault cannot limit what that program does otherwise. See [MCP](intelligence/MCP_INTEGRATION.md).
+
+See the [privacy guarantees](intelligence/PRIVACY_GUARANTEES.md), [provider setup](intelligence/AI_PROVIDER_CONFIGURATION.md) and [known limitations](intelligence/KNOWN_LIMITATIONS.md).
 
 ## Port forwarding
 

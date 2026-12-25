@@ -12,6 +12,9 @@ Run `cargo test` and `cargo clippy --all-targets -- -D warnings` in `src-tauri`,
 | Key echoed by provider | `a_reply_that_echoes_the_key_is_withheld_even_when_split_over_events` |
 | Cancel and revoke | `revoking_cancels_the_request_in_flight` |
 | Dependency boundary | `tests/isolation.rs` |
+| MCP: approval, permissions, scope, expiry, revocation, limits, bad input | `crates/intel/tests/mcp.rs` |
+| MCP socket permissions, long lines, shutdown | `intel_mcp.rs` tests |
+| Adapter sandbox denials, and the built program end to end | `crates/mcp/tests/sandbox.rs`, `tests/mcp_adapter.rs` (skip on kernels older than 6.7) |
 | Markup in replies stays text | Manual headless browser run, not automated |
 
-**Not tested:** any real provider; a real keychain; a request over TLS; Windows or macOS; the Tauri command layer (window-label and unlocked checks); MCP and tool-call scenarios (no such features).
+**Not tested:** any real provider or MCP client; a real keychain; a request over TLS; Windows or macOS; arm64; the Tauri command layer (window-label and unlocked checks, and the wiring of MCP to the vault).

@@ -13,8 +13,9 @@ the background.
 - [x] **Local health rules** over hosts you choose to check, with no AI needed.
 - [x] **Optional AI with your own provider**, off by default: a reviewable request without names, addresses or secrets.
 - [ ] **Try real providers, keychains, Windows and macOS**, and have the boundary reviewed, before calling it stable.
-- [ ] **History, service and container checks, topology** and a timeline.
-- [ ] **Read-only MCP and AI tools**, after the adapter is isolated by the operating system.
+- [x] **History, service and container checks, topology health** and a timeline.
+- [x] **Read-only MCP** on Linux, with a sandboxed adapter and per-session approval.
+- [ ] **TLS, database and backup checks**; AI tool calls; MCP on Windows and macOS.
 
 ## Security
 

@@ -10,9 +10,13 @@ flowchart TB
       R[rules] --> C[contract: SafeContext] --> G[gateway: prepare, approve, send]
     end
     F --> R
+    F --> H[(history, encrypted with the vault key)]
+    MT["intel_mcp.rs: local socket"] --> M["crate: mcp tools and approval"]
+    M --> C
   end
   G -->|HTTPS, or HTTP to this computer| P[AI provider]
   P -->|text| UI
+  X[MCP client] -->|stdio| A["sshvault mcp: sandboxed relay, crate sshvault-mcp"] -->|unix socket| MT
 ```
 
 ## Data flow of one request
@@ -29,10 +33,12 @@ flowchart TB
 |---|---|
 | AI code cannot read the vault, keychain entries of the vault, SSH or databases | Cargo dependency graph; `crates/intel/tests/isolation.rs` |
 | Only approved fields reach a model | `contract.rs` types have no free-text field |
-| The model can do nothing | No tools are sent; replies are read as text only |
+| A provider's model can do nothing | No tools are sent; replies are read as text only |
+| An MCP client only reads what was approved | `mcp.rs`: approval, permissions, host scope, expiry, rate limit |
+| The MCP adapter cannot reach files, network or programs | Landlock and seccomp, Linux |
 | A key goes only where it was entered for | Key stored with its origin; redirects refused |
 
-These are boundaries in code, **not** operating-system isolation. See `CROSS_PLATFORM_SECURITY.md`.
+Apart from the adapter, these are boundaries in code, **not** operating-system isolation. See `CROSS_PLATFORM_SECURITY.md`.
 
 ## Interfaces
 - Three request formats in `providers.rs` (OpenAI-compatible, Anthropic, Gemini), chosen by `ApiMode`. This is an enum rather than the `AiProvider` trait sketched in the brief: the three differ only in URL, headers and two JSON shapes.

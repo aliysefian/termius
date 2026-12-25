@@ -166,8 +166,9 @@ Linux, Windows and macOS · Built with Rust, Tauri, Svelte and xterm.js
   and tunnels still open; the tray icon brings it back and its Exit quits
 
 ### Infrastructure Intelligence and optional AI
-- **Insights** checks the SSH hosts you choose and applies fixed rules for disk, memory, CPU, load and temperature.
-  No AI is involved and nothing runs in the background.
+- **Insights** checks the SSH hosts you choose and applies fixed rules for disk, memory, CPU, load, temperature,
+  containers and services, with an encrypted timeline and health on the topology map. No AI is needed.
+- On Linux, an MCP client can read what you approve, per session, through a sandboxed adapter. Off by default.
 - AI is optional and **off by default**. With your own provider (Sub2API, OpenAI, Anthropic, Gemini, a local model
   server and others) it can interpret a summary of those checks. You see the exact request before it is sent. Host
   names, addresses, credentials, logs and files are not part of it, and the model cannot run anything.
