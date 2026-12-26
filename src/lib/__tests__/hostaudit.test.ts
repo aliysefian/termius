@@ -352,6 +352,12 @@ describe("a host read without root", () => {
     expect(r.checks.find((c) => c.id === "net.other-listeners")?.finding).not.toContain("6579");
   });
 
+  it("reads a container that has no port map, which Docker prints as null", () => {
+    const withNull = auditHost(real.replace("c|/app-db|postgres:16-alpine||false|{}|", "c|/app-db|postgres:16-alpine||false|null|"));
+    expect(real).toContain("c|/app-db|postgres:16-alpine||false|{}|");
+    expect(outcome(withNull, "docker.published-ports")).toBe("pass");
+  });
+
   it("scores only what could be judged, and shows the range", () => {
     expect(r.score).toMatchObject({ passed: 20, failed: 9, unknown: 11, percent: 69, worst: 50, best: 78 });
     expect(scoreText(r.score)).toBe("69% (50% to 78% once the 11 unchecked items are known)");
