@@ -349,9 +349,14 @@ async fn hidden_files_are_not_served_or_listed_unless_allowed() {
 async fn names_in_the_listing_cannot_inject_markup() {
     let mgr = Arc::new(ServiceManager::new());
     let dir = tmp("xss");
+    // Windows allows neither `<` nor `>` in a file name, but these need escaping too.
+    std::fs::write(dir.join("a&b's.txt"), "x").unwrap();
+    #[cfg(unix)]
     std::fs::write(dir.join("<img src=x onerror=alert(1)>.txt"), "x").unwrap();
     let (id, addr) = start(&mgr, files_def(&dir)).await;
     let l = raw(&addr, &get("/")).await;
+    assert!(!l.contains("a&b's") && l.contains("a&amp;b&#39;s"), "{l}");
+    #[cfg(unix)]
     assert!(!l.contains("<img src=x") && l.contains("&lt;img src=x"), "{l}");
     mgr.stop_and_wait(id, Duration::from_secs(5)).await;
 }
