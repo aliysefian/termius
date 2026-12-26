@@ -215,6 +215,8 @@ pub fn run() {
             commands::keys::delete_snippet,
             commands::ssh_connect,
             commands::ssh_write,
+            commands::sudofill::sudo_fill_status,
+            commands::sudofill::sudo_fill_set_enabled,
             commands::sudofill::sudo_offer,
             commands::sudofill::sudo_fill,
             commands::sudofill::sudo_dismiss,

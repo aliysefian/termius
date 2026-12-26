@@ -2213,7 +2213,8 @@ pub async fn ssh_connect(
 ) -> ApiResult<()> {
     let mut target = resolve_target(&state, host_id, credentials)?;
     let host = state.session.with_vault(|v| v.get::<Host>(Collection::Hosts, host_id))?.data;
-    let (sudo, sudo_host) = match host.as_ref().filter(|h| h.sudo.as_ref().is_some_and(|s| s.asks())) {
+    let fill_sudo = sudofill::enabled(&state);
+    let (sudo, sudo_host) = match host.as_ref().filter(|h| fill_sudo && h.sudo.as_ref().is_some_and(|s| s.asks())) {
         Some(h) => (
             Some(sudofill::watch(app.clone(), pane_id.clone(), target.username.clone())),
             Some(crate::ssh::SudoHost {

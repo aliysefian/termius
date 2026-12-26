@@ -10,6 +10,7 @@ import {
   isApiError,
   type AgentStatus,
   type CliStatus,
+  type SudoFillStatus,
   type TotpStatus,
   type Collection,
   type CreateResult,
@@ -93,6 +94,7 @@ class VaultStore {
   cliStatus = $state<CliStatus | null>(null);
   /** Null until loaded; null and off look the same to the UI. */
   totpStatus = $state<TotpStatus | null>(null);
+  sudoFillStatus = $state<SudoFillStatus | null>(null);
   loading = $state(false);
   error = $state<string | null>(null);
 
@@ -208,6 +210,7 @@ class VaultStore {
         this.agentStatus,
         this.cliStatus,
         this.totpStatus,
+        this.sudoFillStatus,
       ] = await Promise.all([
         api.hosts.list(),
         api.identities.list(),
@@ -224,6 +227,7 @@ class VaultStore {
         api.agent.status(),
         api.cli.status(),
         api.totp.status(),
+        api.sudoFill.status(),
       ]);
       this.error = null;
     } catch (e) {
@@ -252,6 +256,7 @@ class VaultStore {
     this.agentStatus = null;
     this.cliStatus = null;
     this.totpStatus = null;
+    this.sudoFillStatus = null;
   }
 
   /** Called for every record the Rust watcher sees change on disk. */
@@ -321,6 +326,10 @@ class VaultStore {
 
   async setTotpEnabled(enabled: boolean) {
     this.totpStatus = await api.totp.setEnabled(enabled);
+  }
+
+  async setSudoFillEnabled(enabled: boolean) {
+    this.sudoFillStatus = await api.sudoFill.setEnabled(enabled);
   }
 
   async setPath(path: string) {

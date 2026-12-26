@@ -98,6 +98,8 @@
   let sudoPassword = $state("");
   let showSudoPassword = $state(false);
 
+  // Hidden while sudo passwords are off in Settings, except on a host that has one: it must stay possible to remove it.
+  const sudoEnabled = $derived(vaultStore.sudoFillStatus?.enabled ?? false);
   const isSsh = $derived(!form.protocol || form.protocol === "ssh");
   /** The login as the form stands, after the group's default; null when it is only asked for at connect. */
   const sudoLogin = $derived.by(() => {
@@ -129,8 +131,8 @@
   const initialSudo = sudoState();
 
   function sudoCredentials(): SudoCredentials {
-    // Hidden for other protocols and Mosh: whatever is saved stays, unused.
-    if (!isSsh || form.mosh) return { mode: "keep" };
+    // Hidden for other protocols, Mosh and while off in Settings: whatever is saved stays, unused.
+    if (!isSsh || form.mosh || (!sudoEnabled && !existing?.sudo)) return { mode: "keep" };
     if (sudoOn && !sudoChoiceValid) throw new Error("Choose which password to fill for sudo, or switch it off");
     if (sudoOn && sudoChoice === "password" && !sudoPassword && sudoOldUser !== null) throw new Error(`The saved sudo password is for ${sudoOldUser}. Enter the one for ${sudoLogin!.user}`);
     if (sudoState() === initialSudo) return { mode: "keep" };
@@ -878,9 +880,12 @@
       </div>
       {/if}
 
-      {#if isSsh}
+      {#if isSsh && (sudoEnabled || existing?.sudo)}
       <div class="rounded-lg border border-line bg-base/40 p-4" data-testid="host-sudo">
         <label class="mb-2 block text-sm font-semibold" for="h-sudo">Sudo password</label>
+        {#if !sudoEnabled}
+          <p class="mb-3 text-xs text-warning">Not used on this computer: sudo passwords are turned off under Settings → Connections.</p>
+        {/if}
         {#if form.mosh}
           <p class="text-xs text-fg-muted">
             Not available with Mosh, which draws the screen itself, so SSHVault can't watch for sudo's prompt. Switch Mosh off to use it.

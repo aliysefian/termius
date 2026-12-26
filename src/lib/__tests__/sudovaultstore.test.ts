@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (cmd: string, args: Record<string, unknown> = {}) => {
     calls.push([cmd, args]);
     if (cmd === "save_host_with_credentials") return { host: { id: "h1", rev: 2, updated_at: 2, deleted: false, data: args.host }, public_key: null };
+    if (cmd === "sudo_fill_set_enabled") return { enabled: args.enabled };
     if (cmd.startsWith("list_")) return [];
     return null;
   }),
@@ -55,5 +56,14 @@ describe("sudo password in the vault store", () => {
     ]);
     // "ask" with no credential means the login password, so a host that lost its credential must not be left on it.
     expect(vaultStore.hosts.map((h) => h.data!.sudo?.mode ?? "off")).toEqual(["off", "off", "ask"]);
+  });
+
+  it("is off until the backend says it was switched on", async () => {
+    expect(vaultStore.sudoFillStatus?.enabled ?? false).toBe(false);
+    await vaultStore.setSudoFillEnabled(true);
+    expect(calls.at(-1)).toEqual(["sudo_fill_set_enabled", { enabled: true }]);
+    expect(vaultStore.sudoFillStatus?.enabled).toBe(true);
+    vaultStore.clearRecords();
+    expect(vaultStore.sudoFillStatus).toBeNull();
   });
 });

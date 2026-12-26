@@ -686,12 +686,17 @@ impl SshManager {
             .contains_key(pane_id)
     }
 
-    /// Close every session, e.g. when the vault is locked.
-    pub async fn disconnect_all(&self) {
-        // At once: a stalled connection may take a while to reach its Close, and a queued password must not go first.
+    /// Stop looking for sudo prompts in every open session. Offers end, and a password on its way is not sent.
+    pub(crate) fn end_sudo(&self) {
         for session in self.sessions.lock().unwrap_or_else(|p| p.into_inner()).values() {
             if let Some(sudo) = &session.sudo { sudo.watch.end(); }
         }
+    }
+
+    /// Close every session, e.g. when the vault is locked.
+    pub async fn disconnect_all(&self) {
+        // At once: a stalled connection may take a while to reach its Close, and a queued password must not go first.
+        self.end_sudo();
         let senders: Vec<_> = self
             .sessions
             .lock()
@@ -1970,6 +1975,13 @@ mod tests {
             assert_eq!(session.waiting().await, expected, "{stty}");
             manager.write("p", b"\n".to_vec()).await.unwrap();
         }
+        // Switched off in an open session: the session goes on, and the same prompt is not offered again.
+        manager.end_sudo();
+        while offers.try_recv().is_ok() {}
+        manager.write("p", b"printf '\\n[sudo] password for %s: ' \"$(id -un)\"; sleep 1; echo; echo GO''NE\n".to_vec()).await.unwrap();
+        wait_output(&rx, "GONE");
+        assert!(offers.try_recv().is_err());
+        assert_eq!(session.watch.current(), None);
         manager.disconnect("p").await;
     }
 

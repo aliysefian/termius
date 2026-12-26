@@ -19,6 +19,35 @@ pub struct OfferEvent {
     pub offer: Option<Offer>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct SudoFillStatus {
+    /// Offer saved sudo passwords on this computer, for the hosts set up for it.
+    pub enabled: bool,
+}
+
+/// The switch as connections and fills read it: any trouble reading the settings counts as off.
+pub(super) fn enabled(state: &AppState) -> bool {
+    AppConfig::load(&state.config_dir).map(|c| c.sudo_fill_enabled).unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn sudo_fill_status(state: State<'_, AppState>) -> SudoFillStatus {
+    SudoFillStatus { enabled: enabled(&state) }
+}
+
+/// Turn sudo passwords on or off for this computer. Off takes effect at once, in open terminals too; on, from the next
+/// connection. What is saved for each host stays in the vault either way.
+#[tauri::command]
+pub fn sudo_fill_set_enabled(state: State<'_, AppState>, enabled: bool) -> ApiResult<SudoFillStatus> {
+    let mut cfg = AppConfig::load(&state.config_dir)?;
+    cfg.sudo_fill_enabled = enabled;
+    cfg.save(&state.config_dir)?;
+    if !enabled {
+        state.ssh.end_sudo();
+    }
+    Ok(sudo_fill_status(state))
+}
+
 pub(super) fn watch(app: AppHandle, pane_id: String, login: String) -> Arc<Watch> {
     let (notify, mut changes) = tokio::sync::mpsc::channel(1);
     let watch = Arc::new(Watch::new(login, Arc::new(move |_| { let _ = notify.try_send(()); })));
@@ -79,6 +108,9 @@ pub async fn sudo_fill(
     master_password: Option<String>,
 ) -> ApiResult<()> {
     let master_password = master_password.map(Zeroizing::new);
+    if !enabled(&state) {
+        return Err(ApiError::new("sudo_off", "Sudo passwords are turned off in Settings."));
+    }
     if !owns_pane(&state, &window, &pane_id)? {
         return Err(offer_gone());
     }

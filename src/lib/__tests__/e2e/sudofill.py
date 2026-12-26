@@ -23,6 +23,8 @@ window.__invoke = async (cmd, args) => {
   if (args && args.paneId) window.__pane = args.paneId;
   if (cmd === 'list_hosts') return [rec('h1', { label: 'web-1', hostname: '10.0.0.1', port: 22, identity_id: 'idn', group: '', tags: [], notes: '' })];
   if (cmd === 'list_identities') return [rec('idn', { label: 'ali', username: 'ali', auth: { method: 'agent' } })];
+  if (cmd === 'sudo_fill_status') return { enabled: !!window.__sudoOn };
+  if (cmd === 'sudo_fill_set_enabled') return { enabled: (window.__sudoOn = args.enabled) };
   if (cmd.startsWith('sudo_')) window.__calls.push([cmd, args]);
   if (cmd === 'sudo_offer') return { id: 9, user: null, login: 'ali', repeat: false };
   if (cmd === 'sudo_fill' && window.__reauth && args.masterPassword !== 'master') throw args.masterPassword ? { code: 'wrong_password', message: 'Wrong master password.' } : { code: 'reauth_required', message: 'ask' };
@@ -167,6 +169,35 @@ async def main():
         await pg.wait_for_timeout(500)
         check("a disconnect clears the offer", await pill(pg).count() == 0)
         check("no page errors after the disconnect", not pg.errors, pg.errors)
+        await pg.close()
+
+        # Off by default: the host form says nothing of it until it is turned on in Settings.
+        pg = await page(b)
+
+        async def host_form():
+            await pg.get_by_text("web-1", exact=True).first.hover(position={"x": 8, "y": 8})
+            await pg.locator("button[title=Edit]").first.click()
+            await pg.locator("[role=dialog]").first.wait_for()
+            await pg.wait_for_timeout(300)
+            shown = await pg.locator("[data-testid=host-sudo]").count()
+            await pg.keyboard.press("Escape")
+            await pg.wait_for_timeout(300)
+            return shown
+
+        check("the host form has no sudo password while it is off", await host_form() == 0)
+        await pg.click('button[aria-label="Settings"]')
+        await pg.wait_for_timeout(400)
+        await pg.fill('input[placeholder="Search…"]', "sudo")
+        section = pg.locator("[data-testid=settings-sudo]")
+        await section.get_by_role("button", name="Turn on sudo passwords").click()
+        await pg.wait_for_timeout(300)
+        check("Settings turns it on", await pg.evaluate("window.__sudoOn") is True and await section.get_by_role("button", name="Turn off sudo passwords").count() == 1)
+        if PREFIX:
+            await pg.screenshot(path=f"{PREFIX}-settings.png")
+        await pg.click('button[aria-label="Hosts"]')
+        await pg.wait_for_timeout(400)
+        check("and the host form then has it", await host_form() == 1)
+        check("no page errors in Settings and the form", not pg.errors, pg.errors)
         await pg.close()
 
         # A window that takes the terminal over asks for the offer, and has no app-wide shortcuts of its own.

@@ -73,6 +73,7 @@ import type {
   RunEvent,
   HostCredentials,
   SudoCredentials,
+  SudoFillStatus,
   SudoOffer,
   SudoOfferEvent,
   GeneratedKey,
@@ -219,6 +220,8 @@ export const totp = {
 
 /** Answering a sudo prompt with a saved password. The password goes from the vault to the session, never through here. */
 export const sudoFill = {
+  status: () => invoke<SudoFillStatus>("sudo_fill_status"),
+  setEnabled: (enabled: boolean) => invoke<SudoFillStatus>("sudo_fill_set_enabled", { enabled }),
   /** The offer a pane has now, for a window that has just taken the terminal over. */
   current: (paneId: string) => invoke<SudoOffer | null>("sudo_offer", { paneId }),
   /** `masterPassword` is only needed when the backend asks for it (`reauth_required`). */

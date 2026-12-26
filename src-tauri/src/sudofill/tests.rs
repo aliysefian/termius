@@ -482,6 +482,10 @@ fn the_end_of_a_session_ends_its_offer() {
     let offer = w.current().unwrap();
     w.end();
     assert!(!w.take(offer.id));
+    // Nor does a new prompt bring one back.
+    w.output(b"\r\n");
+    w.output(CLASSIC);
+    assert_eq!(w.current(), None);
     assert_eq!(*changes.lock().unwrap(), [Some(offer), None]);
 }
 

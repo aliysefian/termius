@@ -97,7 +97,7 @@
       <dl class="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 text-xs">
         <dt class="text-fg-muted">Group</dt><dd>{d.group || "—"}</dd>
         <dt class="text-fg-muted">Credential</dt><dd>{identity ? `${identity.label} (${identity.username})` : "asked when connecting"}{identityId && identityId !== d.identity_id ? " · from group" : ""}</dd>
-        {#if d.sudo?.mode === "ask" && (!d.protocol || d.protocol === "ssh")}<dt class="text-fg-muted">Sudo password</dt><dd>{d.mosh ? "not used with Mosh" : `asks before filling ${sudoFrom}`}</dd>{/if}
+        {#if d.sudo?.mode === "ask" && (!d.protocol || d.protocol === "ssh")}<dt class="text-fg-muted">Sudo password</dt><dd>{!vaultStore.sudoFillStatus?.enabled ? "turned off in Settings" : d.mosh ? "not used with Mosh" : `asks before filling ${sudoFrom}`}</dd>{/if}
         <dt class="text-fg-muted">Route</dt><dd>{route.length ? `${route.join(" → ")} → ${d.label}` : "direct"}{jumpId && jumpId !== d.jump_host_id ? " · jump from group" : ""}</dd>
         {#if proxyId}<dt class="text-fg-muted">Proxy</dt><dd>{vaultStore.proxyById.get(proxyId)?.data?.name ?? "(missing)"}{proxyId !== d.proxy_id ? " · from group" : ""}</dd>{/if}
         {#if d.keepalive_secs != null}<dt class="text-fg-muted">Keep-alive</dt><dd>{d.keepalive_secs} s</dd>{/if}

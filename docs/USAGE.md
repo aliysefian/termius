@@ -29,17 +29,20 @@
 ## Sudo password
 
 For a saved SSH host, SSHVault can offer to fill the password when `sudo` asks
-for it in that host's terminal. It is off until you switch it on, host by host.
+for it in that host's terminal. It is **off until you turn it on** in Settings,
+and then only works on the hosts you set up for it.
 
 **Set it up**, here for a host that logs in with a key:
 
-1. Edit the host and, under **Connection → Sudo password**, choose **Ask before
+1. **Settings → Connections → Sudo passwords → Turn on.** This applies to this
+   computer only.
+2. Edit the host and, under **Connection → Sudo password**, choose **Ask before
    filling**.
-2. Under **Password to fill**, choose **A separate password for this host** and
+3. Under **Password to fill**, choose **A separate password for this host** and
    type it, or **A password from the Keychain** to use a password credential.
    That credential's user name has to be the one the host logs in with. A host
    that logs in with a password can use **The login password** instead.
-3. Save, then connect again. A terminal that was already open does not watch
+4. Save, then connect again. A terminal that was already open does not watch
    for the prompt.
 
 A separate password needs a saved login for the host. A saved one is never put
@@ -91,7 +94,9 @@ account, or `sudo` on another machine you reached with `ssh` inside the session.
 - If `sudo` gives up in the instant between the check and the password, the
   password arrives at the shell, which may show it and keep it in its history.
 
-**Switch it off** by choosing **Off** and saving. That takes effect at once, and
+**Switch it off** for every host with **Turn off** in Settings. That ends any offer
+at once, in open terminals too, and keeps the saved passwords for when you turn it
+on again. For one host, choose **Off** in its form and save. That takes effect at once, and
 removes the separate password saved for the host, unless a duplicate of the host
 still uses it. The login password and Keychain credentials stay.
 

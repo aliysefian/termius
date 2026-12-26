@@ -79,6 +79,7 @@ struct State {
     /// Lines of output since a password was filled, while nothing has been typed.
     lines_since_fill: Option<usize>,
     line_used: bool,
+    ended: bool,
     expiry_task: bool,
     published: Option<u64>,
     publishing: bool,
@@ -167,6 +168,9 @@ impl Watch {
     /// Output from the shell, in order, in whatever pieces it arrives.
     pub fn output(&self, bytes: &[u8]) {
         let start_expiry_task = self.inner.update(|state, now| {
+            if state.ended {
+                return false;
+            }
             let lines = state.tail.feed(bytes);
             state.lines_since_fill = state.lines_since_fill.map(|n| n.saturating_add(lines));
             if lines > 0 {
@@ -249,9 +253,12 @@ impl Watch {
         });
     }
 
-    /// The session is over: nothing can be answered any more.
+    /// The session is over, or sudo passwords were switched off: nothing can be answered any more, whatever is printed.
     pub fn end(&self) {
-        self.inner.update(|state, _| state.use_line());
+        self.inner.update(|state, _| {
+            state.use_line();
+            state.ended = true;
+        });
     }
 }
 

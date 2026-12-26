@@ -541,6 +541,11 @@ export interface TotpStatus {
   enabled: boolean;
 }
 
+/** Offering saved sudo passwords on this computer. Off until switched on; each host is then set up on its own. */
+export interface SudoFillStatus {
+  enabled: boolean;
+}
+
 export interface TotpPreview {
   code: string;
   seconds_left: number;
