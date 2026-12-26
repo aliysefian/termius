@@ -31,7 +31,7 @@ fn inventory(state: &AppState) -> ApiResult<Inventory> {
 
 fn allowed(state: &AppState) -> bool {
     let s = state.intel.settings();
-    s.ai_enabled && s.external_ai_enabled && s.mcp_enabled && state.session.with_vault(|_| Ok(())).is_ok()
+    crate::intelligence::AI_AVAILABLE && s.ai_enabled && s.external_ai_enabled && s.mcp_enabled && state.session.with_vault(|_| Ok(())).is_ok()
 }
 
 fn answer(state: &AppState, session: Uuid, line: &str) -> ApiResult<String> {
@@ -124,7 +124,7 @@ fn status(app: &AppHandle, state: &AppState) -> McpStatus {
     // An AppImage runs from a temporary mount; the file the person has is the one to start.
     let command = std::env::var("APPIMAGE").ok().or_else(|| std::env::current_exe().ok().map(|p| p.display().to_string())).unwrap_or_else(|| "sshvault".into());
     McpStatus {
-        available: cfg!(target_os = "linux"),
+        available: cfg!(target_os = "linux") && crate::intelligence::AI_AVAILABLE,
         listening: state.intel.mcp.lock().unwrap_or_else(|p| p.into_inner()).is_some(),
         error,
         command,
@@ -140,6 +140,7 @@ pub async fn intel_mcp_status(app: AppHandle, state: State<'_, AppState>, window
 
 #[tauri::command]
 pub async fn intel_mcp_approve(app: AppHandle, state: State<'_, AppState>, window: WebviewWindow, session_id: Uuid, permissions: Vec<Permission>, host_ids: Vec<Uuid>, minutes: u32) -> ApiResult<McpStatus> {
+    super::intelligence::ai_guard()?;
     guard(&state, &window)?;
     if !allowed(&state) {
         return Err(ApiError::new("mcp_disabled", "MCP access is off."));

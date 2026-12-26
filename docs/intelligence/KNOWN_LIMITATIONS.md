@@ -1,5 +1,7 @@
 # Known limitations
 
+> **Not in released versions.** AI and MCP are held back until they have been tried against real providers and clients and independently reviewed. They exist only in builds made with `--features ai-preview`; elsewhere the switches are absent and the commands refuse.
+
 - Adapters are tested against mock servers only. The Anthropic and Gemini formats were written without re-reading their current documentation (it could not be fetched); try them before relying on them.
 - No Azure OpenAI adapter.
 - "Test" lists models. A provider with no model list reports a failure although requests may work; type the model ID by hand.

@@ -2,7 +2,7 @@
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| Built and tested | Yes | **Not yet** (CI will on push) | **Not yet** |
+| Built and tested | Yes | In CI only | In CI only |
 | MCP | Yes, kernel 6.7+ | **Disabled** | **Disabled** |
 | Provider key store | Secret Service | Credential Manager | Keychain |
 | Who else can read the key | Usually any process of your user while the keyring is unlocked | Any process of your user | Other apps are prompted |

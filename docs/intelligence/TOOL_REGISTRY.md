@@ -1,5 +1,7 @@
 # Tool registry
 
+> **Not in released versions.** AI and MCP are held back until they have been tried against real providers and clients and independently reviewed. They exist only in builds made with `--features ai-preview`; elsewhere the switches are absent and the commands refuse.
+
 Defined in `src-tauri/crates/intel/src/mcp.rs`; offered over MCP only (AI provider requests carry no tools). All are read-only and answer from data the app already holds. Each has a strict input schema and an output schema.
 
 | Tool | Needs | Returns |

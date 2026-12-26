@@ -1,5 +1,7 @@
 # AI providers
 
+> **Not in released versions.** AI and MCP are held back until they have been tried against real providers and clients and independently reviewed. They exist only in builds made with `--features ai-preview`; elsewhere the switches are absent and the commands refuse.
+
 1. **Insights → Privacy:** tick *Enable AI*; for anything but a model server on this computer also *Enable external AI*.
 2. **Providers → Add provider:** type, base URL, API key, model. *Test and list models* saves first.
 3. **Overview:** check hosts. **AI Assistant:** choose a question, *Review what would be sent*, *Approve and send*.

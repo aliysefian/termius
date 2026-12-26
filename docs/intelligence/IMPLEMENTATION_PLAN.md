@@ -18,9 +18,9 @@
 | 13 | MCP | Read-only, Linux; tested with a stand-in client only |
 | 14 | Time Machine | Partial: timeline and two-point comparison |
 | 15 | Usage and audit | Partial: tokens and requests; no cost estimates or monthly budget |
-| 16 | Hardening and release validation | Not done |
+| 16 | Hardening and release validation | Not done. AI and MCP are held back from releases by the `ai-preview` cargo feature |
 
 ## Next, in order
-1. Try real providers (Sub2API first), a real keychain and a real MCP client; build on Windows and macOS.
-2. Independent security review before releasing the AI and MCP switches.
+1. Try real providers (Sub2API first), a real keychain and a real MCP client, in a build made with `pnpm tauri dev --features ai-preview`.
+2. Independent security review. Then remove the gate (`AI_AVAILABLE` in `src-tauri/src/intelligence.rs`) and bring back the user guide, website page and tutorials for AI and MCP, which are in the history at `045dcf9`.
 3. TLS, database and backup collectors.

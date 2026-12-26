@@ -18,6 +18,21 @@ use uuid::Uuid;
 use crate::crypto::{self, MasterKey};
 use crate::hostmetrics::model::{Platform, Sample};
 
+/// Whether this build has the optional AI assistant and MCP access at all. Released builds do not: without the
+/// `ai-preview` feature every AI and MCP switch reads as off, and nothing in the window can turn one on.
+pub const AI_AVAILABLE: bool = cfg!(feature = "ai-preview");
+
+/// The settings as a build may use them. Without AI, the three switches that let anything leave this computer are
+/// off, whatever the file or the window says.
+pub fn permitted(mut settings: Settings, ai: bool) -> Settings {
+    if !ai {
+        settings.ai_enabled = false;
+        settings.external_ai_enabled = false;
+        settings.mcp_enabled = false;
+    }
+    settings
+}
+
 /// Apart from the vault's own keychain entries (`SSHVault`).
 const SERVICE: &str = "SSHVault AI provider";
 
@@ -101,7 +116,7 @@ impl Intelligence {
 
     pub fn with_secrets(config_dir: &Path, secrets: Arc<dyn SecretStore>) -> Self {
         let dir = config_dir.join("intelligence");
-        Self { settings: Mutex::new(Settings::load(&dir)), gateway: Arc::new(Gateway::new(secrets)), audit: AuditLog::new(&dir), collected: Mutex::default(), history: Mutex::default(), sessions: Mutex::default(), mcp: Mutex::default(), dir }
+        Self { settings: Mutex::new(permitted(Settings::load(&dir), AI_AVAILABLE)), gateway: Arc::new(Gateway::new(secrets)), audit: AuditLog::new(&dir), collected: Mutex::default(), history: Mutex::default(), sessions: Mutex::default(), mcp: Mutex::default(), dir }
     }
 
     pub fn settings(&self) -> Settings {
@@ -109,6 +124,7 @@ impl Intelligence {
     }
 
     pub fn store(&self, settings: Settings) -> std::io::Result<()> {
+        let settings = permitted(settings, AI_AVAILABLE);
         let mut current = self.settings.lock().unwrap_or_else(|p| p.into_inner());
         settings.save(&self.dir)?;
         *current = settings;
@@ -176,6 +192,32 @@ mod tests {
         assert_eq!(intel.with_history(vault, &key, false, |h| h.points(host).len()).unwrap(), 1);
         intel.lock();
         assert_eq!(intel.with_history(vault, &MasterKey::generate(), false, |h| h.points(host).len()).unwrap(), 0);
+    }
+
+    #[test]
+    fn without_ai_every_switch_that_sends_anything_is_off() {
+        let on = Settings { ai_enabled: true, external_ai_enabled: true, mcp_enabled: true, intelligence_enabled: true, history_enabled: true, ..Default::default() };
+        let held = permitted(on.clone(), false);
+        assert!(!held.ai_enabled && !held.external_ai_enabled && !held.mcp_enabled);
+        // The local checks are not AI.
+        assert!(held.intelligence_enabled && held.history_enabled);
+        let kept = permitted(on, true);
+        assert!(kept.ai_enabled && kept.external_ai_enabled && kept.mcp_enabled);
+    }
+
+    /// A settings file left by a preview build, or edited by hand, must not switch AI on in a build without it.
+    #[test]
+    fn a_build_without_ai_ignores_the_switches_in_the_file_and_never_saves_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let on = Settings { ai_enabled: true, external_ai_enabled: true, mcp_enabled: true, ..Default::default() };
+        on.save(&dir.path().join("intelligence")).unwrap();
+        let intel = Intelligence::new(dir.path());
+        let loaded = intel.settings();
+        assert_eq!((loaded.ai_enabled, loaded.external_ai_enabled, loaded.mcp_enabled), (AI_AVAILABLE, AI_AVAILABLE, AI_AVAILABLE));
+        intel.store(on).unwrap();
+        let saved = Settings::load(&dir.path().join("intelligence"));
+        assert_eq!((saved.ai_enabled, saved.external_ai_enabled, saved.mcp_enabled), (AI_AVAILABLE, AI_AVAILABLE, AI_AVAILABLE));
+        assert_eq!(intel.settings().ai_enabled, AI_AVAILABLE);
     }
 
     /// Server-controlled strings in a reading must not survive into the facts, which have no place for them.

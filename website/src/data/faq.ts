@@ -47,11 +47,10 @@ export const faqGroups: FaqGroup[] = [
     ],
   },
   {
-    title: "Insights and AI",
+    title: "Insights",
     items: [
-      { q: "Does SSHVault need AI?", a: "No. AI is off by default, and the host checks under Insights work without it. Insights arrives in a release after 0.68.0.", doc: { slug: "intelligence", label: "Insights and optional AI" } },
-      { q: "What does the AI provider receive?", a: "A summary you can read before it is sent: random references for hosts, their status, which rules fired and, if you choose it, rounded CPU, memory, disk and load figures. A question you type yourself is sent as written, after a check for secrets.", doc: { slug: "intelligence", label: "What is shared", hash: "what-is-shared" } },
-      { q: "Can the AI run commands on my servers?", a: "No. A provider receives text and answers with text, with no tools. An MCP client you approve gets read-only tools over facts already checked; none can run or change anything.", doc: { slug: "intelligence", label: "Insights and optional AI" } },
+      { q: "Does SSHVault use AI?", a: "No. The host checks under Insights are fixed rules that run on your computer, and nothing is sent to a model.", doc: { slug: "intelligence", label: "Insights" } },
+      { q: "How do I find out which host needs attention?", a: "Open Insights, tick the hosts and press Check. Hosts with findings come first, each with what to look at next.", doc: { slug: "intelligence", label: "Check your hosts", hash: "check-your-hosts" } },
     ],
   },
   {

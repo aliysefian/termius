@@ -1,5 +1,7 @@
 # MCP
 
+> **Not in released versions.** AI and MCP are held back until they have been tried against real providers and clients and independently reviewed. They exist only in builds made with `--features ai-preview`; elsewhere the switches are absent and the commands refuse.
+
 SSHVault can let an MCP client on the same computer **read** health facts you approve. **Linux only, kernel 6.7 or newer. Experimental: not yet tried with a real MCP client.**
 
 ## Set up
