@@ -4,13 +4,13 @@ const CLASSIC: &[u8] = b"[sudo] password for ali: ";
 const SUDO_RS: &[u8] = b"[sudo: authenticate] Password: ";
 
 fn watch() -> Watch {
-    Watch::new("ali".into(), Arc::new(|_| {}))
+    Watch::eager("ali".into(), Arc::new(|_| {}))
 }
 
 fn watched() -> (Watch, Arc<Mutex<Vec<Option<Offer>>>>) {
     let changes = Arc::new(Mutex::new(Vec::new()));
     let sink = changes.clone();
-    (Watch::new("ali".into(), Arc::new(move |offer| sink.lock().unwrap().push(offer))), changes)
+    (Watch::eager("ali".into(), Arc::new(move |offer| sink.lock().unwrap().push(offer))), changes)
 }
 
 fn at_every_split(bytes: &[u8], check: impl Fn(&Watch)) {
@@ -408,7 +408,7 @@ async fn expires_and_notifies_even_when_the_session_is_idle() {
 fn notify_can_read_the_watch() {
     let shared = Arc::new(Mutex::new(Weak::<Watch>::new()));
     let slot = shared.clone();
-    let w = Arc::new(Watch::new(
+    let w = Arc::new(Watch::eager(
         "ali".into(),
         Arc::new(move |offer| {
             let w = slot.lock().unwrap().upgrade().unwrap();
@@ -483,4 +483,23 @@ fn the_end_of_a_session_ends_its_offer() {
     w.end();
     assert!(!w.take(offer.id));
     assert_eq!(*changes.lock().unwrap(), [Some(offer), None]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_offer_cannot_be_taken_until_it_has_stood_a_moment() {
+    let w = Watch::new("ali".into(), Arc::new(|_| {}));
+    w.output(CLASSIC);
+    let first = w.current().unwrap().id;
+    assert!(!w.ready(first) && !w.take(first));
+    tokio::time::advance(SETTLE - Duration::from_millis(1)).await;
+    assert!(!w.take(first));
+    // Too early uses nothing up. A new prompt starts the wait over.
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert!(w.ready(first) && !w.ready(first + 1));
+    w.output(b"\r\n");
+    w.output(CLASSIC);
+    let second = w.current().unwrap().id;
+    assert!(!w.take(second));
+    tokio::time::advance(SETTLE).await;
+    assert!(w.take(second));
 }

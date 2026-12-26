@@ -51,7 +51,16 @@ password** sends the password once, and so does **Ctrl+Shift+Y**, which you can
 change in the keyboard shortcuts dialog (**Ctrl+Shift+/**).
 Nothing is ever sent by itself. The offer goes away when you type, when more
 output arrives, or after 5 minutes. If `sudo` asks again right after a fill,
-the saved password is probably wrong. If you changed the host's address, jump
+the saved password is probably wrong.
+
+The first fill asks for your **master password**, as showing a saved password
+does. You are not asked again while you keep filling, until 15 minutes go by
+without one or the vault is locked.
+
+Before anything is sent, SSHVault asks the server, over the same connection,
+whether `sudo` is really waiting in this terminal, was started by the account
+you logged in as, and hides what is typed. If not, or if the server can't say,
+nothing is sent and you are told why. If you changed the host's address, jump
 host, proxy or login since connecting, reconnect first.
 
 **Not supported:**
@@ -64,24 +73,23 @@ host, proxy or login since connecting, reconnect first.
   that says whose password it wants; see sudo-rs below.
 - One-time codes and other questions that are not for the account's password.
 - A password with control characters in it.
+- Servers that can't answer the check: those that refuse to run commands or
+  allow one session per connection, hide other users' processes (`hidepid`), or
+  have no full `ps` and `stty` (BusyBox, some appliances).
 - An automatic mode that fills without asking.
 
-**What to watch for.** Accepting sends the password to whatever is asking on
-that server.
+**What to watch for.** The check stops a prompt that only looks like `sudo`: a
+line in a log you are following, another program, `sudo` after `su` to another
+account, or `sudo` on another machine you reached with `ssh` inside the session.
 
-- Anything shown in the terminal can look like a prompt: a compromised server, a
-  fake `sudo` in an account someone else got into, or a line in a log you are
-  following. Accept only when you have just run `sudo` yourself.
-- sudo-rs, the `sudo` of recent Ubuntu releases, asks only for "Password:" and
-  does not say whose. After `su` to another account it looks the same as your
-  own prompt. The notice then says whose password it would send.
-- If you run `ssh other-host` inside the session, a `sudo` prompt from that
-  other machine looks the same. The notice names the saved host, but SSHVault
-  cannot tell the difference.
-- If some program printed the prompt without hiding what is typed, the password
-  shows on the screen, and in the session log if you are recording one. The same
-  can happen if `sudo` gives up just as you accept: the password then arrives at
-  the shell, which may keep it in its history.
+- It relies on the server's own answer. A compromised server, or an account
+  someone else got into, can fake both the prompt and the answer, and would get
+  the password. Typing it yourself is no safer there. Accept only when you have
+  just run `sudo` yourself.
+- The notice can still appear for a prompt that is not your `sudo`; it is the
+  sending that is refused.
+- If `sudo` gives up in the instant between the check and the password, the
+  password arrives at the shell, which may show it and keep it in its history.
 
 **Switch it off** by choosing **Off** and saving. That takes effect at once, and
 removes the separate password saved for the host, unless a duplicate of the host

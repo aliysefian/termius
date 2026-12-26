@@ -36,6 +36,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ label: "main" }) }));
 
 const { sudofill, shortUser, SETTLE_MS } = await import("$lib/stores/sudofill.svelte");
+const { secrets } = await import("$lib/secrets.svelte");
 const { ui } = await import("$lib/stores/ui.svelte");
 const { ACTIONS, actionFor, comboFor } = await import("$lib/shortcuts");
 const { settings } = await import("$lib/stores/settings.svelte");
@@ -171,7 +172,7 @@ describe("filling", () => {
     expect(sudofill.fill("p1")).toBe(true);
     out.resolve();
     await settle();
-    expect(calls.filter(([c]) => c === "sudo_fill")).toEqual([["sudo_fill", { paneId: "p1", offerId: 7 }]]);
+    expect(calls.filter(([c]) => c === "sudo_fill")).toEqual([["sudo_fill", { paneId: "p1", offerId: 7, masterPassword: null }]]);
     expect(sudofill.offers.p1).toBeUndefined();
     expect(sudofill.filling.p1).toBeUndefined();
     expect(sudofill.fill("p1")).toBe(false);
@@ -193,7 +194,7 @@ describe("filling", () => {
     clock += SETTLE_MS;
     sudofill.fill("p1");
     await settle();
-    expect(calls.filter(([c]) => c === "sudo_fill")).toEqual([["sudo_fill", { paneId: "p1", offerId: 2 }]]);
+    expect(calls.filter(([c]) => c === "sudo_fill")).toEqual([["sudo_fill", { paneId: "p1", offerId: 2, masterPassword: null }]]);
   });
 
   it("shows the error and does not try again", async () => {
@@ -229,6 +230,59 @@ describe("filling", () => {
     sudofill.clear("p1");
     announce("p1", offer(1));
     expect(sudofill.offers.p1).toEqual(offer(1));
+  });
+
+  it("asks for the master password when the backend wants it, and again after a wrong one", async () => {
+    const answers = [{ code: "reauth_required", message: "ask" }, { code: "wrong_password", message: "Wrong. 4 left." }];
+    filled = async () => {
+      const e = answers.shift();
+      if (e) throw e;
+    };
+    announce("p1", offer(7));
+    sudofill.fill("p1");
+    await settle();
+    expect(secrets.prompt?.reason).toContain("ali's sudo password");
+    expect(secrets.prompt?.error).toBeNull();
+    // Pressing again while it is asked for sends nothing more.
+    expect(sudofill.fill("p1")).toBe(true);
+    secrets.submit("nope");
+    await settle();
+    expect(secrets.prompt?.error).toBe("Wrong. 4 left.");
+    secrets.submit("right");
+    await settle();
+    expect(calls.filter(([c]) => c === "sudo_fill").map(([, a]) => a.masterPassword)).toEqual([null, "nope", "right"]);
+    expect(secrets.prompt).toBeNull();
+    expect(sudofill.offers.p1).toBeUndefined();
+    expect(ui.toasts).toEqual([]);
+  });
+
+  it("keeps the offer when the master password is not given", async () => {
+    filled = async () => Promise.reject({ code: "reauth_required", message: "ask" });
+    announce("p1", offer(7));
+    sudofill.fill("p1");
+    await settle();
+    secrets.cancel();
+    await settle();
+    expect(sudofill.offers.p1).toEqual(offer(7));
+    expect(sudofill.filling.p1).toBeUndefined();
+    expect(ui.toasts).toEqual([]);
+    filled = async () => {};
+    sudofill.fill("p1");
+    await settle();
+    expect(sudofill.offers.p1).toBeUndefined();
+  });
+
+  it("closes the question when the offer has gone meanwhile", async () => {
+    const answers = [{ code: "reauth_required", message: "ask" }, { code: "sudo_offer_gone", message: "gone" }];
+    filled = async () => Promise.reject(answers.shift());
+    announce("p1", offer(7));
+    sudofill.fill("p1");
+    await settle();
+    announce("p1", null);
+    secrets.submit("right");
+    await settle();
+    expect(secrets.prompt).toBeNull();
+    expect(ui.toasts.map((t) => t.text)).toEqual(["The sudo password was not filled: gone"]);
   });
 
   it("has nothing to do without an offer", () => {
@@ -284,7 +338,7 @@ describe("the shortcut", () => {
     focus("p2");
     expect(action.run(key())).toBe(true);
     await settle();
-    expect(calls.filter(([c]) => c === "sudo_fill")).toEqual([["sudo_fill", { paneId: "p2", offerId: 2 }]]);
+    expect(calls.filter(([c]) => c === "sudo_fill")).toEqual([["sudo_fill", { paneId: "p2", offerId: 2, masterPassword: null }]]);
     expect(sudofill.offers.p1).toBeDefined();
   });
 

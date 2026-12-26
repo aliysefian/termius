@@ -25,6 +25,7 @@ window.__invoke = async (cmd, args) => {
   if (cmd === 'list_identities') return [rec('idn', { label: 'ali', username: 'ali', auth: { method: 'agent' } })];
   if (cmd.startsWith('sudo_')) window.__calls.push([cmd, args]);
   if (cmd === 'sudo_offer') return { id: 9, user: null, login: 'ali', repeat: false };
+  if (cmd === 'sudo_fill' && window.__reauth && args.masterPassword !== 'master') throw args.masterPassword ? { code: 'wrong_password', message: 'Wrong master password.' } : { code: 'reauth_required', message: 'ask' };
   if (cmd === 'sudo_fill' || cmd === 'sudo_dismiss') return null;
   if (cmd === 'terminal_incoming' && window.__TAURI_INTERNALS__.metadata.currentWindow.label === 'term-1') return [{ pane_id: PANE.id, info: { title: 'web-1', pane: PANE } }];
   if (cmd === 'terminal_attach') return { total: 0, replayed: 0, truncated: false, alt_screen: false, status: { kind: 'connected' } };
@@ -84,7 +85,7 @@ async def main():
             check(f"{theme}: no pill before sudo asks", await pill(pg).count() == 0)
             await offer(pg, 1)
             text = " ".join((await pill(pg).inner_text()).split())
-            check(f"{theme}: the pill names the host and the account", "sudo on web-1 asks for ali's password" in text, text)
+            check(f"{theme}: the pill names the host and the account", "A sudo prompt is showing. Send ali's saved password for web-1?" in text and "Only if you just ran sudo here." in text, text)
             check(f"{theme}: appearing does not take the focus", await in_terminal(pg))
 
             # A port announced in the same session: both offers are on screen.
@@ -119,7 +120,7 @@ async def main():
         await offer(pg, 1, window="term-1")
         check("another window's event is ignored", await pill(pg).count() == 0)
         await offer(pg, 3, user=None)
-        check("without a user it asks for a password", "asks for a password. This sends ali's." in " ".join((await pill(pg).inner_text()).split()))
+        check("without a user in the prompt it still says whose it sends", "Send ali's saved password" in " ".join((await pill(pg).inner_text()).split()))
         sent = await typed(pg)
         await pg.keyboard.press("Control+Shift+Y")
         await pg.wait_for_timeout(300)
@@ -128,6 +129,32 @@ async def main():
         await pg.wait_for_timeout(300)
         check("and does nothing once there is no offer", len(await calls(pg, "sudo_fill")) == 1)
         check("the shortcut types nothing into the session", await typed(pg) == sent)
+
+        # The first fill asks for the master password, over the terminal, and gives the keyboard back.
+        await pg.evaluate("window.__reauth = true")
+        await offer(pg, 5)
+        await pg.keyboard.press("Control+Shift+Y")
+        dialog = pg.get_by_role("dialog", name="Master password")
+        await dialog.wait_for()
+        await pg.wait_for_timeout(200)
+        check("the master password dialog takes the keyboard from the terminal", await pg.evaluate("document.activeElement?.type") == "password")
+        await pg.keyboard.press("Escape")
+        await pg.wait_for_timeout(300)
+        check("cancelling keeps the offer", await dialog.count() == 0 and await pill(pg).count() == 1 and await in_terminal(pg))
+        await pg.keyboard.press("Control+Shift+Y")
+        await dialog.wait_for()
+        await pg.keyboard.type("nope")
+        await pg.keyboard.press("Enter")
+        await pg.wait_for_timeout(300)
+        check("a wrong master password is asked for again", "Wrong master password." in await dialog.inner_text())
+        if PREFIX:
+            await pg.screenshot(path=f"{PREFIX}-master.png")
+        await pg.keyboard.type("master")
+        await pg.keyboard.press("Enter")
+        await pg.wait_for_timeout(300)
+        check("the right one fills", await dialog.count() == 0 and await pill(pg).count() == 0 and await in_terminal(pg))
+        check("the master password is not typed into the session", await typed(pg) == sent)
+        await pg.evaluate("window.__reauth = false")
 
         await offer(pg, 4)
         await pg.set_viewport_size({"width": 800, "height": 700})
@@ -146,6 +173,13 @@ async def main():
         pg = await page(b, label="term-1", path="detached")
         check("a detached window shows the offer it asked for", await pill(pg).count() == 1)
         await pg.click(".xterm")
+        await pg.evaluate("window.__reauth = true")
+        await pg.keyboard.press("Control+Shift+Y")
+        await pg.get_by_role("dialog", name="Master password").wait_for()
+        await pg.keyboard.press("Escape")
+        await pg.wait_for_timeout(300)
+        check("a detached window can ask for the master password", await pill(pg).count() == 1 and await in_terminal(pg))
+        await pg.evaluate("window.__reauth = false; window.__calls = window.__calls.filter(([n]) => n !== 'sudo_fill')")
         await pg.keyboard.press("Control+Shift+Y")
         await pg.wait_for_timeout(300)
         check("and answers the shortcut, once", await calls(pg, "sudo_fill") == [[True, 9]], await calls(pg, "sudo_fill"))

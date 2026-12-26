@@ -5,6 +5,7 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import * as api from "$lib/api";
 import { forMe } from "$lib/detach";
+import { withFillPassword } from "$lib/secrets.svelte";
 import { ui } from "$lib/stores/ui.svelte";
 import { errorMessage, type SudoOffer, type SudoOfferEvent } from "$lib/types";
 
@@ -13,7 +14,7 @@ const MAX_USER = 32;
 
 /**
  * How long an offer has to have been up before it can be accepted. The server decides when one appears, so a click or
- * key press that was already on its way must not be taken for a yes.
+ * key press that was already on its way must not be taken for a yes. The backend holds to the same.
  */
 export const SETTLE_MS = 500;
 
@@ -100,13 +101,20 @@ class SudoFillStore {
 
   async #send(paneId: string, offer: SudoOffer) {
     try {
-      await api.sudoFill.fill(paneId, offer.id);
+      const reason = `Fill ${shortUser(offer.login)}'s sudo password`;
+      if (!(await withFillPassword(reason, (password) => api.sudoFill.fill(paneId, offer.id, password)))) {
+        // Cancelled, so nothing was answered: the offer stays for as long as it stands.
+        const pane = this.#panes.get(paneId);
+        if (pane?.answered === offer.id) pane.answered = null;
+        if (this.filling[paneId] === offer.id) delete this.filling[paneId];
+        return;
+      }
     } catch (e) {
       ui.notify("error", `The sudo password was not filled: ${errorMessage(e)}`);
     }
     if (this.filling[paneId] === offer.id) delete this.filling[paneId];
     // A newer offer may have arrived while the call was out; that one stays.
-    if (this.offers[paneId] === offer) delete this.offers[paneId];
+    if (this.offers[paneId]?.id === offer.id) delete this.offers[paneId];
   }
 
   dismiss(paneId: string) {

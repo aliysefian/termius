@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::ssh::SudoHost;
+use crate::sudofill::waiting::Waiting;
 use crate::sudofill::{Offer, Secret, Watch};
 use crate::vault::Vault;
 use zeroize::Zeroize;
@@ -66,12 +67,35 @@ pub fn sudo_offer(window: tauri::Window, state: State<'_, AppState>, pane_id: St
 }
 
 /// Send the saved password to the pane, once, if offer `offer_id` still stands.
+///
+/// Whoever is at the keyboard could print a prompt and read what is filled, so this asks for the master password like
+/// a reveal does, with a longer window (see `reveal.rs`). Then the host has to confirm that sudo is what is waiting.
 #[tauri::command]
-pub async fn sudo_fill(window: tauri::Window, state: State<'_, AppState>, pane_id: String, offer_id: u64) -> ApiResult<()> {
+pub async fn sudo_fill(
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    pane_id: String,
+    offer_id: u64,
+    master_password: Option<String>,
+) -> ApiResult<()> {
+    let master_password = master_password.map(Zeroizing::new);
     if !owns_pane(&state, &window, &pane_id)? {
         return Err(offer_gone());
     }
     let session = state.ssh.sudo_session(&pane_id).ok_or_else(offer_gone)?;
+    if !session.watch.ready(offer_id) {
+        return Err(offer_gone());
+    }
+    let right = check_master_password(&state, master_password.as_ref()).await?;
+    let vault_id = state.session.with_vault(|v| Ok(v.vault_id()))?;
+    state
+        .reveal
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .check_fill(std::time::Instant::now(), vault_id, master_password.as_ref().map(|p| p.as_bytes()), |_| right)
+        .map_err(|e| gate_error(e, "Enter your master password to fill the sudo password"))?;
+    // Last, so that as little as possible can change between the answer and the password.
+    confirmed(session.waiting().await)?;
     let sent = session.fill(offer_id, |host| {
         state.session.with_vault(|vault| {
             Ok(password_for(vault, host).and_then(|secret| {
@@ -96,6 +120,17 @@ pub fn sudo_dismiss(window: tauri::Window, state: State<'_, AppState>, pane_id: 
 
 fn offer_gone() -> ApiError {
     ApiError::new("sudo_offer_gone", "sudo is no longer asking for a password here.")
+}
+
+/// Only a clear yes will do.
+fn confirmed(answer: Waiting) -> ApiResult<()> {
+    let why = match answer {
+        Waiting::Yes => return Ok(()),
+        Waiting::Visible => "This terminal would show the password as it is typed, so it was not sent.",
+        Waiting::No => "sudo is not what is asking on this host, so the password was not sent. The prompt may come from another machine, another account or another program.",
+        Waiting::Unknown => "This host could not confirm that sudo is asking, so the password was not sent. Type it yourself.",
+    };
+    Err(ApiError::new("sudo_not_waiting", why))
 }
 
 fn host_changed() -> ApiError {
@@ -200,6 +235,14 @@ mod tests {
     fn live(vault: &Vault, host: &Host, had_login_identity: bool) -> SudoHost {
         let id = vault.insert(Collection::Hosts, host).unwrap().id;
         SudoHost { id, route: crate::keymanager::route_of(vault, id).unwrap().places(), login: "tester".into(), had_login_identity }
+    }
+
+    #[test]
+    fn only_a_clear_yes_from_the_host_lets_a_password_go() {
+        assert!(confirmed(Waiting::Yes).is_ok());
+        for answer in [Waiting::Visible, Waiting::No, Waiting::Unknown] {
+            assert_eq!(confirmed(answer).unwrap_err().code, "sudo_not_waiting");
+        }
     }
 
     #[test]

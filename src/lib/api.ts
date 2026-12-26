@@ -221,7 +221,8 @@ export const totp = {
 export const sudoFill = {
   /** The offer a pane has now, for a window that has just taken the terminal over. */
   current: (paneId: string) => invoke<SudoOffer | null>("sudo_offer", { paneId }),
-  fill: (paneId: string, offerId: number) => invoke<void>("sudo_fill", { paneId, offerId }),
+  /** `masterPassword` is only needed when the backend asks for it (`reauth_required`). */
+  fill: (paneId: string, offerId: number, masterPassword: string | null) => invoke<void>("sudo_fill", { paneId, offerId, masterPassword }),
   dismiss: (paneId: string, offerId: number) => invoke<void>("sudo_dismiss", { paneId, offerId }),
   /** Every window hears every event: wrap the handler in `forMe`. */
   onOffer: (handler: (e: SudoOfferEvent) => void): Promise<UnlistenFn> => listen<SudoOfferEvent>("sudo:offer", (e) => handler(e.payload)),

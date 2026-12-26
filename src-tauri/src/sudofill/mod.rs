@@ -18,6 +18,7 @@
 mod prompt;
 mod reports;
 mod tail;
+pub mod waiting;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -32,6 +33,10 @@ use reports::Reports;
 use tail::Tail;
 
 const OFFER_TTL: Duration = Duration::from_secs(5 * 60);
+
+/// How long an offer must have stood before it can be taken. The server decides when one appears, so a click or key
+/// press that was already on its way must not count. The window waits as long; this holds whatever the window does.
+const SETTLE: Duration = Duration::from_millis(500);
 
 /// sudo asks again within a few lines of a wrong password. A later prompt is another command's.
 const REPEAT_LINES: usize = 3;
@@ -62,6 +67,7 @@ pub struct Watch {
 struct Inner {
     login: String,
     notify: Notify,
+    settle: Duration,
     state: Mutex<State>,
 }
 
@@ -81,6 +87,10 @@ struct State {
 impl State {
     fn offer(&self) -> Option<&Offer> {
         self.offer.as_ref().map(|(offer, _)| offer)
+    }
+
+    fn ready(&self, id: u64, now: Instant, settle: Duration) -> bool {
+        self.offer.as_ref().is_some_and(|(offer, expiry)| offer.id == id && now + OFFER_TTL >= *expiry + settle)
     }
 
     fn use_line(&mut self) {
@@ -141,7 +151,17 @@ impl Inner {
 impl Watch {
     /// `login` is the account the session logged in as; a prompt that names another is not offered.
     pub fn new(login: String, notify: Notify) -> Self {
-        Self { inner: Arc::new(Inner { login, notify, state: Mutex::default() }) }
+        Self::with_settle(login, notify, SETTLE)
+    }
+
+    fn with_settle(login: String, notify: Notify, settle: Duration) -> Self {
+        Self { inner: Arc::new(Inner { login, notify, settle, state: Mutex::default() }) }
+    }
+
+    /// A watch whose offers can be taken at once, for tests about something else.
+    #[cfg(test)]
+    pub(crate) fn eager(login: String, notify: Notify) -> Self {
+        Self::with_settle(login, notify, Duration::ZERO)
     }
 
     /// Output from the shell, in order, in whatever pieces it arrives.
@@ -202,11 +222,16 @@ impl Watch {
         self.inner.update(|state, _| state.offer().cloned())
     }
 
-    /// Use up offer `id`. True for exactly one caller, and only while the offer stands.
+    /// Whether offer `id` stands and has stood long enough to be taken.
+    pub fn ready(&self, id: u64) -> bool {
+        self.inner.update(|state, now| state.ready(id, now, self.inner.settle))
+    }
+
+    /// Use up offer `id`. True for exactly one caller, and only while the offer is [`ready`](Self::ready).
     pub fn take(&self, id: u64) -> bool {
-        self.inner.update(|state, _| {
+        self.inner.update(|state, now| {
             // A report prefix is also a possible keystroke (for example a bare Escape).
-            if state.reports.pending() || state.offer().is_none_or(|offer| offer.id != id) {
+            if state.reports.pending() || !state.ready(id, now, self.inner.settle) {
                 return false;
             }
             state.use_line();

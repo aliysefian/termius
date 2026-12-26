@@ -28,6 +28,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::models::AuthMethod;
+use crate::sudofill::waiting::{self, Waiting};
 use crate::sudofill::{Secret, Watch};
 
 const TERM: &str = "xterm-256color";
@@ -489,14 +490,24 @@ pub(crate) struct SudoSession {
     pub host: Arc<SudoHost>,
     pub watch: Arc<Watch>,
     pub tx: mpsc::Sender<Cmd>,
+    pub client: Arc<std::sync::OnceLock<Arc<Client>>>,
 }
 
 impl SudoSession {
+    /// Ask the host whether sudo itself is waiting in this session's terminal (see [`waiting`]).
+    pub async fn waiting(&self) -> Waiting {
+        let Some(client) = self.client.get() else { return Waiting::Unknown };
+        match client.exec(waiting::command(), None, waiting::TIMEOUT, waiting::MAX_OUTPUT).await {
+            Ok(out) if !out.truncated => waiting::parse(&out.stdout),
+            _ => Waiting::Unknown,
+        }
+    }
+
     /// Hand the session an answer to `offer`. `secret` runs once there is room to send it. False if it was not sent.
     pub async fn fill<E>(self, offer: u64, secret: impl FnOnce(&SudoHost) -> Result<Secret, E>) -> Result<bool, E> {
-        let Self { host, watch, tx } = self;
+        let Self { host, watch, tx, .. } = self;
         let Ok(permit) = tx.reserve_owned().await else { return Ok(false) };
-        if watch.current().is_none_or(|o| o.id != offer) {
+        if !watch.ready(offer) {
             return Ok(false);
         }
         let (done, sent) = oneshot::channel();
@@ -545,6 +556,7 @@ impl SshManager {
             host: Arc::new(host),
             watch: watch.clone(),
             tx: tx.clone(),
+            client: client_cell.clone(),
         });
         {
             let mut sessions = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
@@ -1911,11 +1923,11 @@ mod tests {
     #[tokio::test]
     async fn a_session_that_ends_during_a_fill_answers_and_drops_the_password() {
         let (tx, rx) = mpsc::channel(4);
-        let watch = Arc::new(Watch::new("tester".into(), Arc::new(|_| {})));
+        let watch = Arc::new(Watch::eager("tester".into(), Arc::new(|_| {})));
         watch.output(b"[sudo] password for tester: ");
         let offer = watch.current().unwrap().id;
         let host = SudoHost { id: Uuid::new_v4(), route: Vec::new(), login: "tester".into(), had_login_identity: true };
-        let session = SudoSession { host: Arc::new(host), watch, tx };
+        let session = SudoSession { host: Arc::new(host), watch, tx, client: Arc::default() };
         let sent = session.fill(offer, |_| {
             drop(rx);
             Ok::<_, ()>(Secret::new(b"test password".to_vec()))
@@ -1930,6 +1942,35 @@ mod tests {
         let debug = format!("{cmd:?}");
         assert!(debug.contains("[hidden]"));
         assert!(!debug.contains("test password"));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_host_tells_a_prompt_that_shows_what_is_typed_from_one_that_hides_it() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let Some(sshd) = spawn_sshd(dir.path()) else {
+            eprintln!("skipping: no usable sshd on this machine");
+            return;
+        };
+        let manager = Arc::new(SshManager::new());
+        let (tx, rx) = std_mpsc::channel();
+        let (notify, offers) = std_mpsc::channel();
+        let mut params = params(&sshd, &sshd.client_key, dir.path().join("kh"));
+        let host = SudoHost { id: Uuid::new_v4(), route: params.target.route(), login: sshd.user.clone(), had_login_identity: true };
+        params.sudo = Some(Arc::new(Watch::eager(sshd.user.clone(), Arc::new(move |offer| {
+            let _ = notify.send(offer);
+        }))));
+        manager.connect_saved("p".into(), params, Arc::new(TestSink(tx)), Some(host), || {}).unwrap();
+        wait_status(&rx, |s| matches!(s, SessionStatus::Connected));
+        let session = manager.sudo_session("p").unwrap();
+        for (stty, expected) in [("stty echo", Waiting::Visible), ("stty -echo", Waiting::No)] {
+            // `sh`, so that no line editor changes the terminal again before the prompt is read.
+            let fake = format!("sh -c '{stty}; printf \"\\n[sudo] password for %s: \" \"$(id -un)\"; read -r x; stty echo'\n");
+            manager.write("p", fake.into_bytes()).await.unwrap();
+            while offers.recv_timeout(Duration::from_secs(15)).unwrap().is_none() {}
+            assert_eq!(session.waiting().await, expected, "{stty}");
+            manager.write("p", b"\n".to_vec()).await.unwrap();
+        }
+        manager.disconnect("p").await;
     }
 
     struct SudoTestShell(mpsc::UnboundedSender<Vec<u8>>);
@@ -1989,7 +2030,7 @@ mod tests {
             let early = fill(&cmd, 1);
             let (notify, mut offers) = mpsc::unbounded_channel();
             let (send, received) = std_mpsc::channel();
-            let watch = Watch::new("tester".into(), Arc::new(move |offer| { let _ = notify.send(offer.map(|o| o.id)); }));
+            let watch = Watch::eager("tester".into(), Arc::new(move |offer| { let _ = notify.send(offer.map(|o| o.id)); }));
             let task = tokio::spawn(async move {
                 let params = ConnectParams { target, cols: 80, rows: 24, sudo: Some(Arc::new(watch)) };
                 run_session(params, rx, &TestSink(send), Arc::default()).await.unwrap();
@@ -2038,7 +2079,7 @@ mod tests {
         let (tx, rx) = std_mpsc::channel();
         let mut params = params(&sshd, &sshd.client_key, dir.path().join("kh"));
         let host = SudoHost { id: Uuid::new_v4(), route: params.target.route(), login: sshd.user.clone(), had_login_identity: true };
-        params.sudo = Some(Arc::new(Watch::new(sshd.user.clone(), Arc::new(move |offer| {
+        params.sudo = Some(Arc::new(Watch::eager(sshd.user.clone(), Arc::new(move |offer| {
             let _ = notify.send(offer);
         }))));
         manager.connect_saved("prompt".into(), params, Arc::new(TestSink(tx)), Some(host), || {}).unwrap();
@@ -2048,7 +2089,7 @@ mod tests {
         let (other_notify, other_offers) = std_mpsc::channel();
         let mut other = self::params(&sshd, &sshd.client_key, dir.path().join("kh"));
         let host = SudoHost { id: Uuid::new_v4(), route: other.target.route(), login: sshd.user.clone(), had_login_identity: true };
-        other.sudo = Some(Arc::new(Watch::new(sshd.user.clone(), Arc::new(move |offer| {
+        other.sudo = Some(Arc::new(Watch::eager(sshd.user.clone(), Arc::new(move |offer| {
             let _ = other_notify.send(offer);
         }))));
         manager.connect_saved("other".into(), other, Arc::new(TestSink(other_tx)), Some(host), || {}).unwrap();
@@ -2061,6 +2102,8 @@ mod tests {
         let other_offer = other_offers.recv_timeout(Duration::from_secs(15)).unwrap().unwrap();
         let other_session = manager.sudo_session("other").unwrap();
         let session = manager.sudo_session("prompt").unwrap();
+        // Nothing here is sudo, though it looks like it and hides what is typed: the host says so.
+        assert_eq!(session.waiting().await, Waiting::No);
         // One pane's offer means nothing to another.
         assert!(!fill(&other_session.tx, offer.id).await.unwrap());
         assert!(fill(&session.tx, offer.id).await.unwrap());

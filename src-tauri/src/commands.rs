@@ -842,7 +842,7 @@ pub async fn close_everything(state: &AppState) {
         .reveal
         .lock()
         .unwrap_or_else(|p| p.into_inner())
-        .close();
+        .lock();
     state.logs.lock().unwrap_or_else(|p| p.into_inner()).clear();
 }
 
@@ -1990,24 +1990,11 @@ pub struct RevealResponse {
     pub grace_secs: u64,
 }
 
-/// Show an identity's password, key or passphrase. Requires the master
-/// password unless it was entered within the last couple of minutes. See
-/// `reveal.rs` for the grace window and lockout rules.
-#[tauri::command]
-pub async fn reveal_identity(
-    state: State<'_, AppState>,
-    id: Uuid,
-    master_password: Option<String>,
-) -> ApiResult<RevealResponse> {
+/// A refusal of the master password gate. `ask` says what the password is wanted for.
+fn gate_error(e: crate::reveal::GateError, ask: &str) -> ApiError {
     use crate::reveal::GateError;
-    use std::time::Instant;
-    let master_password = master_password.map(Zeroizing::new);
-
-    let gate_err = |e: GateError| match e {
-        GateError::ReauthRequired => ApiError::new(
-            "reauth_required",
-            "Enter your master password to reveal this",
-        ),
+    match e {
+        GateError::ReauthRequired => ApiError::new("reauth_required", ask),
         GateError::WrongPassword { attempts_left } => ApiError::new(
             "wrong_password",
             format!("Wrong master password. {attempts_left} attempt(s) left before a lockout."),
@@ -2019,42 +2006,52 @@ pub async fn reveal_identity(
                 retry_in.as_secs().max(1)
             ),
         ),
-    };
+    }
+}
 
-    let ok = match &master_password {
-        None => None,
-        Some(pw) => {
-            if let Some(wait) = state
-                .reveal
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .locked_out(Instant::now())
-            {
-                return Err(gate_err(GateError::LockedOut { retry_in: wait }));
-            }
-            // Argon2id is slow on purpose: derive off the async executor and
-            // without holding the vault lock.
-            let (vault_id, slot) = state
-                .session
-                .with_vault(|v| Ok((v.vault_id(), v.password_slot())))?;
-            let pw = pw.clone();
-            let key = tauri::async_runtime::spawn_blocking(move || {
-                crate::vault::format::open_slot(vault_id, &slot, pw.as_bytes())
-            })
-            .await
-            .map_err(|e| ApiError::new("reveal", e.to_string()))??;
-            Some(match key {
-                Some(k) => state.session.with_vault(|v| Ok(v.master_key().ct_eq(&k)))?,
-                None => false,
-            })
-        }
-    };
+/// Whether this is the open vault's master password; false without one. The gate decides what follows from it, and a
+/// lockout is refused here already, before the slow derivation.
+async fn check_master_password(state: &AppState, password: Option<&Zeroizing<String>>) -> ApiResult<bool> {
+    let Some(pw) = password else { return Ok(false) };
+    let locked_out = state
+        .reveal
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .locked_out(std::time::Instant::now());
+    if let Some(retry_in) = locked_out {
+        return Err(gate_error(crate::reveal::GateError::LockedOut { retry_in }, ""));
+    }
+    // Argon2id is slow on purpose: derive off the async executor and without holding the vault lock.
+    let (vault_id, slot) = state
+        .session
+        .with_vault(|v| Ok((v.vault_id(), v.password_slot())))?;
+    let pw = pw.clone();
+    let key = tauri::async_runtime::spawn_blocking(move || crate::vault::format::open_slot(vault_id, &slot, pw.as_bytes()))
+        .await
+        .map_err(|e| ApiError::new("reveal", e.to_string()))??;
+    match key {
+        Some(k) => Ok(state.session.with_vault(|v| Ok(v.master_key().ct_eq(&k)))?),
+        None => Ok(false),
+    }
+}
 
+/// Show an identity's password, key or passphrase. Requires the master
+/// password unless it was entered within the last couple of minutes. See
+/// `reveal.rs` for the grace window and lockout rules.
+#[tauri::command]
+pub async fn reveal_identity(
+    state: State<'_, AppState>,
+    id: Uuid,
+    master_password: Option<String>,
+) -> ApiResult<RevealResponse> {
+    use std::time::Instant;
+    let master_password = master_password.map(Zeroizing::new);
+    let ok = check_master_password(&state, master_password.as_ref()).await?;
     {
         let mut gate = state.reveal.lock().unwrap_or_else(|p| p.into_inner());
         let pw = master_password.as_ref().map(|p| p.as_bytes());
-        gate.check(Instant::now(), pw, |_| ok.unwrap_or(false))
-            .map_err(gate_err)?;
+        gate.check(Instant::now(), pw, |_| ok)
+            .map_err(|e| gate_error(e, "Enter your master password to reveal this"))?;
     }
 
     let identity = state

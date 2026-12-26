@@ -948,7 +948,7 @@
                   <p class="text-xs text-warning">This credential is for another user. It is only filled when its user name is the login's, {sudoOtherUser}.</p>
                 {/if}
               {/if}
-              <p class="text-xs text-warning">Accepting the offer sends the password to whatever is asking on that server.</p>
+              <p class="text-xs text-warning">Before sending, SSHVault asks the server whether sudo is really waiting. A server or account that someone else got into can lie about that.</p>
               <p class="text-xs text-fg-muted">Switching this on applies to the next connection.</p>
             {/if}
           </div>

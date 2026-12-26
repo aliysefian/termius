@@ -6,9 +6,14 @@
   let password = $state("");
   const p = $derived(secrets.prompt);
 
-  // A new request (e.g. after a wrong password) clears the field.
+  let field = $state<HTMLInputElement>();
+
+  // A new request (e.g. after a wrong password) clears the field and takes the keyboard. `autofocus` would not: it does
+  // nothing while something else has the focus, and in a terminal the master password would then go to the server.
   $effect(() => {
-    if (p && !p.busy) password = "";
+    if (!p || p.busy) return;
+    password = "";
+    field?.focus();
   });
 
   // Escape cancels this prompt only; the form that asked stays open.
@@ -35,8 +40,7 @@
           <div class="text-xs text-fg-muted">{p.reason}</div>
         </div>
       </div>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="input" type="password" bind:value={password} autocomplete="current-password" autofocus disabled={p.busy} aria-label="Master password" />
+      <input class="input" type="password" bind:this={field} bind:value={password} autocomplete="current-password" disabled={p.busy} aria-label="Master password" />
       {#if p.error}
         <p class="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">{p.error}</p>
       {/if}

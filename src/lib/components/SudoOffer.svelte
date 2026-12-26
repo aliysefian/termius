@@ -3,12 +3,12 @@
   import { ACTIONS, actionFor, comboFor } from "$lib/shortcuts";
   import { shortUser, sudofill } from "$lib/stores/sudofill.svelte";
 
-  // A small pill in a corner of the terminal: sudo is asking for a password and this host has one saved. It never takes
+  // A small pill in a corner of the terminal: a sudo prompt is showing and this host has a password saved. It says no
+  // more than that, because anything can print a prompt; the backend asks the host before it sends. It never takes
   // the terminal's focus when it appears, and `onDone` gives the focus back after either button.
   let { paneId, hostLabel, onDone }: { paneId: string; hostLabel: string; onDone: () => void } = $props();
 
   const offer = $derived(sudofill.offers[paneId]);
-  const user = $derived(offer?.user ? shortUser(offer.user) : "");
   const action = ACTIONS.find((a) => a.id === "sudo-fill");
   const combo = $derived(action && actionFor(comboFor(action)) === action ? comboFor(action) : "");
 </script>
@@ -19,7 +19,8 @@
     <div class="anim-pop pointer-events-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 rounded-md border border-line bg-panel/95 px-3 py-2 text-xs shadow-sm" data-testid="sudo-offer">
       <KeyRound size={14} class="shrink-0 text-fg-muted" aria-hidden="true" />
       <span class="min-w-0 break-words">
-        sudo on <span class="font-medium">{hostLabel}</span> asks for {user ? `${user}'s password` : "a password"}{#if !user}. This sends <span class="font-medium">{shortUser(offer.login)}'s</span>.{/if}
+        A sudo prompt is showing. Send <span class="font-medium">{shortUser(offer.login)}</span>'s saved password for <span class="font-medium">{hostLabel}</span>?
+        <span class="block text-fg-muted">Only if you just ran sudo here.</span>
         {#if offer.repeat}<span class="block text-warning">The saved password may be wrong.</span>{/if}
       </span>
       <button
