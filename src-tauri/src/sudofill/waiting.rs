@@ -5,14 +5,16 @@
 //! and looks at the terminal this connection opened. It answers `yes` only when
 //!
 //! - that terminal hides what is typed, and
-//! - a root-owned `sudo` is in its foreground, started by the account that logged in (not by one it changed to).
+//! - a root-owned `sudo` is in its foreground, started by the account that logged in (not by one it changed to), and
+//! - that sudo has no child process: it has not started its command, so it is still asking. A sudo that is running
+//!   something (`sudo -i`, `sudo tail -f`) stays in the foreground too, and whatever it runs can print a prompt.
 //!
 //! The answer comes from the host, so an account or a server that is already taken over can lie. Typing the password by
 //! hand is no safer there.
 
 use std::time::Duration;
 
-/// Runs under the login shell, whichever it is (`exec sh -c '…'` means the same in sh, bash, zsh, fish and csh). It
+/// Runs under the login shell, whichever it is (`exec /bin/sh -c '…'` means the same in sh, bash, zsh, fish and csh). It
 /// takes no values, so there is nothing to quote. One line, without single quotes, `!` or backslashes inside.
 const SCRIPT: &str = include_str!("waiting.sh");
 const MARK: &str = "sshvault-sudo:";
@@ -71,7 +73,7 @@ mod tests {
 
     #[test]
     fn the_script_means_the_same_to_every_login_shell() {
-        let body = command().strip_prefix("exec sh -c '").and_then(|s| s.strip_suffix('\'')).unwrap();
+        let body = command().strip_prefix("exec /bin/sh -c '").and_then(|s| s.strip_suffix('\'')).unwrap();
         assert!(!body.contains(['\'', '\\', '!', '\n', '\r']));
     }
 }

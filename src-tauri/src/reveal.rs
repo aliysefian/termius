@@ -82,7 +82,9 @@ impl RevealGate {
     }
 
     /// As [`check`](Self::check), for filling a sudo password from `vault`.
-    /// Wrong passwords count together with those of a reveal.
+    /// Wrong passwords count together with those of a reveal. Passing does
+    /// not keep the window open; only a password that was sent does (see
+    /// [`filled`](Self::filled)), so a fill the host refuses buys no time.
     pub fn check_fill(
         &mut self,
         now: Instant,
@@ -94,8 +96,19 @@ impl RevealGate {
             .fill_until
             .is_some_and(|(id, until)| id == vault && now < until);
         self.attempt(now, password, open, verify)?;
-        self.fill_until = Some((vault, now + FILL_GRACE));
+        if password.is_some() {
+            self.fill_until = Some((vault, now + FILL_GRACE));
+        }
         Ok(())
+    }
+
+    /// A sudo password from `vault` was sent: its window runs from now.
+    pub fn filled(&mut self, now: Instant, vault: Uuid) {
+        if let Some((id, until)) = &mut self.fill_until {
+            if *id == vault && now < *until {
+                *until = now + FILL_GRACE;
+            }
+        }
     }
 
     fn attempt(
@@ -292,14 +305,21 @@ mod tests {
         g.close();
         g.check_fill(t0, vault, Some(RIGHT), verify).unwrap();
         assert_eq!(g.check(t0, None, verify), Err(GateError::ReauthRequired));
-        // Each fill keeps it open; left alone it ends. "Hide" is about reveals.
+        // "Hide" is about reveals. Asking again does not keep it open: left alone it ends.
         g.close();
         let t1 = t0 + FILL_GRACE - Duration::from_secs(1);
         assert_eq!(g.check_fill(t1, other, None, verify), Err(GateError::ReauthRequired));
         assert_eq!(g.check_fill(t1, vault, None, verify), Ok(()));
+        assert_eq!(g.check_fill(t0 + FILL_GRACE, vault, None, verify), Err(GateError::ReauthRequired));
+        // A password that was sent does, for this vault only, and not once it has ended.
+        g.filled(t1, other);
+        assert_eq!(g.check_fill(t0 + FILL_GRACE, vault, None, verify), Err(GateError::ReauthRequired));
+        g.filled(t1, vault);
         let t2 = t1 + FILL_GRACE - Duration::from_secs(1);
         assert_eq!(g.check_fill(t2, vault, None, verify), Ok(()));
-        assert_eq!(g.check_fill(t2 + FILL_GRACE, vault, None, verify), Err(GateError::ReauthRequired));
+        assert_eq!(g.check_fill(t2 + Duration::from_secs(1), vault, None, verify), Err(GateError::ReauthRequired));
+        g.filled(t2 + Duration::from_secs(1), vault);
+        assert_eq!(g.check_fill(t2 + Duration::from_secs(1), vault, None, verify), Err(GateError::ReauthRequired));
         // Locking ends it, and so does a wrong password, which counts for both.
         g.check_fill(t2, vault, Some(RIGHT), verify).unwrap();
         g.lock();

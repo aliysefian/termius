@@ -136,7 +136,11 @@ pub async fn sudo_fill(
             }))
         })?
     });
-    if sent.await? { Ok(()) } else { Err(offer_gone()) }
+    if !sent.await? {
+        return Err(offer_gone());
+    }
+    state.reveal.lock().unwrap_or_else(|p| p.into_inner()).filled(std::time::Instant::now(), vault_id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -159,7 +163,7 @@ fn confirmed(answer: Waiting) -> ApiResult<()> {
     let why = match answer {
         Waiting::Yes => return Ok(()),
         Waiting::Visible => "This terminal would show the password as it is typed, so it was not sent.",
-        Waiting::No => "sudo is not what is asking on this host, so the password was not sent. The prompt may come from another machine, another account or another program.",
+        Waiting::No => "sudo is not asking for a password on this host, so nothing was sent. The prompt may come from another machine, another account or another program, or from inside a sudo that is already running.",
         Waiting::Unknown => "This host could not confirm that sudo is asking, so the password was not sent. Type it yourself.",
     };
     Err(ApiError::new("sudo_not_waiting", why))

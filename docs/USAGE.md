@@ -58,11 +58,12 @@ the saved password is probably wrong.
 
 The first fill asks for your **master password**, as showing a saved password
 does. You are not asked again while you keep filling, until 15 minutes go by
-without one or the vault is locked.
+without a password being sent or the vault is locked.
 
 Before anything is sent, SSHVault asks the server, over the same connection,
-whether `sudo` is really waiting in this terminal, was started by the account
-you logged in as, and hides what is typed. If not, or if the server can't say,
+whether `sudo` is really waiting for a password in this terminal (and not
+already running a command), was started by the account you logged in as, and
+hides what is typed. If not, or if the server can't say,
 nothing is sent and you are told why. If you changed the host's address, jump
 host, proxy or login since connecting, reconnect first.
 
@@ -71,6 +72,8 @@ host, proxy or login since connecting, reconnect first.
 - Quick connect, Mosh, Telnet, serial and local terminals.
 - Prompts inside tmux, screen or any full-screen program: type the password.
 - Custom prompts (`sudo -p`, `passprompt`).
+- Prompts while another `sudo` is already running in the terminal, as inside a
+  `sudo -i` shell.
 - A prompt that names a user other than the one you logged in as, as after
   `su` to another account, or with `rootpw` or `targetpw`. This needs a prompt
   that says whose password it wants; see sudo-rs below.
