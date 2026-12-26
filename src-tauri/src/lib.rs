@@ -83,6 +83,7 @@ pub mod sftp;
 pub mod spawnlint;
 pub mod ssh;
 pub mod sshconfig;
+pub mod sudofill;
 pub mod sync;
 pub mod sysagent;
 pub mod totp;
@@ -214,6 +215,11 @@ pub fn run() {
             commands::keys::delete_snippet,
             commands::ssh_connect,
             commands::ssh_write,
+            commands::sudofill::sudo_fill_status,
+            commands::sudofill::sudo_fill_set_enabled,
+            commands::sudofill::sudo_offer,
+            commands::sudofill::sudo_fill,
+            commands::sudofill::sudo_dismiss,
             commands::completion_lookup,
             commands::completion_lookup_local,
             commands::multiplexer_probe,

@@ -7,6 +7,7 @@
 // overrides live in `settings.prefs.keybindings`.
 import { completionBridge } from "$lib/completion/bridge";
 import { settings } from "$lib/stores/settings.svelte";
+import { sudofill } from "$lib/stores/sudofill.svelte";
 import { ui } from "$lib/stores/ui.svelte";
 import { multiplexers } from "$lib/tmux/useRemoteMultiplexer.svelte";
 import { vaultStore } from "$lib/stores/vault.svelte";
@@ -101,6 +102,23 @@ export const ACTIONS: Action[] = [
   { id: "completion-menu", label: "Open the suggestion list", combo: "Ctrl+Space", run: () => inTerminal() && completionBridge.openMenu() },
   { id: "completion-menu-tab", label: "Open the suggestion list (Tab)", combo: "", run: () => inTerminal() && completionBridge.openMenu() },
   { id: "completion-dismiss", label: "Dismiss the suggestion", combo: "Escape", run: () => inTerminal() && completionBridge.dismiss() },
+  // Last, so that whatever else has been moved to its keys wins: a password is never sent by a key set up for
+  // something else.
+  {
+    id: "sudo-fill",
+    label: "Fill the sudo password",
+    // The terminal sends nothing for Ctrl+Shift+Y, so no shell or program misses it. Only acts while the terminal with
+    // the keyboard has a sudo offer.
+    combo: "Ctrl+Shift+Y",
+    run: (e) => {
+      // TerminalPane marks the terminals that can have an offer.
+      const paneId = inTerminal() ? document.activeElement?.closest<HTMLElement>("[data-sudo-pane]")?.dataset.sudoPane : undefined;
+      // Never plain Enter, even when rebound to it: at a password prompt Enter sends what was typed.
+      if (!paneId || comboOf(e) === "Enter") return false;
+      // A key held down must not answer the next prompt too.
+      return e.repeat ? !!sudofill.offers[paneId] : sudofill.fill(paneId);
+    },
+  },
 ];
 
 const KEY_NAMES: Record<string, string> = {
@@ -131,6 +149,11 @@ export function comboFor(a: Action): string {
   return o === undefined ? a.combo : o;
 }
 
+/** The action a combo runs: the first that has it. */
+export function actionFor(combo: string | null): Action | undefined {
+  return combo ? ACTIONS.find((a) => comboFor(a) === combo) : undefined;
+}
+
 export function handleShortcut(e: KeyboardEvent): boolean {
   if (!vaultStore.unlocked) return false;
   const combo = comboOf(e);
@@ -147,12 +170,8 @@ export function handleShortcut(e: KeyboardEvent): boolean {
   // maximize a terminal pane and search a terminal).
   if ((combo === "Ctrl+Shift+Enter" || combo === "Ctrl+Shift+F") && ui.view === "databases" && e.target instanceof Element && e.target.closest(".cm-editor")) return false;
 
-  for (const a of ACTIONS) {
-    if (comboFor(a) === combo) {
-      const r = a.run(e);
-      return r !== false;
-    }
-  }
+  const action = actionFor(combo);
+  if (action) return action.run(e) !== false;
 
   // Fixed keys: tabs by number, zoom, PageUp/Down.
   if (ctrl && !e.altKey && !e.shiftKey) {

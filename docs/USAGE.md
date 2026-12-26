@@ -4,7 +4,8 @@
 ## Hosts and identities
 
 - Create a host with the **+** button in the **Hosts** view. The form has
-  four tabs: **Connection** (address and credentials), **Route** (jump host,
+  four tabs: **Connection** (address, credentials and the
+  [sudo password](#sudo-password)), **Route** (jump host,
   proxy, agent/X11 forwarding, keep-alive), **Organise** (group, environment,
   tags, colour, notes) and **Automation** (a startup command and which of
   this host's tunnels start automatically). **Test connection** checks
@@ -24,6 +25,80 @@
 - To share one login across many hosts, create it under **Credentials**
   and pick it in each host's form, or set it as the default of their group
   under **Groups and proxies**.
+
+## Sudo password
+
+For a saved SSH host, SSHVault can offer to fill the password when `sudo` asks
+for it in that host's terminal. It is **off until you turn it on** in Settings,
+and then only works on the hosts you set up for it.
+
+**Set it up**, here for a host that logs in with a key:
+
+1. **Settings → Connections → Sudo passwords → Turn on.** This applies to this
+   computer only.
+2. Edit the host and, under **Connection → Sudo password**, choose **Ask before
+   filling**.
+3. Under **Password to fill**, choose **A separate password for this host** and
+   type it, or **A password from the Keychain** to use a password credential.
+   That credential's user name has to be the one the host logs in with. A host
+   that logs in with a password can use **The login password** instead.
+4. Save, then connect again. A terminal that was already open does not watch
+   for the prompt.
+
+A separate password needs a saved login for the host. A saved one is never put
+back into the form: leave the field empty to keep it. If you change the login's
+user name, type the new account's sudo password too.
+
+**Fill it.** When `sudo` asks, a small notice appears in the terminal. **Fill
+password** sends the password once, and so does **Ctrl+Shift+Y**, which you can
+change in the keyboard shortcuts dialog (**Ctrl+Shift+/**).
+Nothing is ever sent by itself. The offer goes away when you type, when more
+output arrives, or after 5 minutes. If `sudo` asks again right after a fill,
+the saved password is probably wrong.
+
+The first fill asks for your **master password**, as showing a saved password
+does. You are not asked again while you keep filling, until 15 minutes go by
+without one or the vault is locked.
+
+Before anything is sent, SSHVault asks the server, over the same connection,
+whether `sudo` is really waiting in this terminal, was started by the account
+you logged in as, and hides what is typed. If not, or if the server can't say,
+nothing is sent and you are told why. If you changed the host's address, jump
+host, proxy or login since connecting, reconnect first.
+
+**Not supported:**
+
+- Quick connect, Mosh, Telnet, serial and local terminals.
+- Prompts inside tmux, screen or any full-screen program: type the password.
+- Custom prompts (`sudo -p`, `passprompt`).
+- A prompt that names a user other than the one you logged in as, as after
+  `su` to another account, or with `rootpw` or `targetpw`. This needs a prompt
+  that says whose password it wants; see sudo-rs below.
+- One-time codes and other questions that are not for the account's password.
+- A password with control characters in it.
+- Servers that can't answer the check: those that refuse to run commands or
+  allow one session per connection, hide other users' processes (`hidepid`), or
+  have no full `ps` and `stty` (BusyBox, some appliances).
+- An automatic mode that fills without asking.
+
+**What to watch for.** The check stops a prompt that only looks like `sudo`: a
+line in a log you are following, another program, `sudo` after `su` to another
+account, or `sudo` on another machine you reached with `ssh` inside the session.
+
+- It relies on the server's own answer. A compromised server, or an account
+  someone else got into, can fake both the prompt and the answer, and would get
+  the password. Typing it yourself is no safer there. Accept only when you have
+  just run `sudo` yourself.
+- The notice can still appear for a prompt that is not your `sudo`; it is the
+  sending that is refused.
+- If `sudo` gives up in the instant between the check and the password, the
+  password arrives at the shell, which may show it and keep it in its history.
+
+**Switch it off** for every host with **Turn off** in Settings. That ends any offer
+at once, in open terminals too, and keeps the saved passwords for when you turn it
+on again. For one host, choose **Off** in its form and save. That takes effect at once, and
+removes the separate password saved for the host, unless a duplicate of the host
+still uses it. The login password and Keychain credentials stay.
 
 ## Viewing and copying saved passwords
 
@@ -965,6 +1040,7 @@ connection too. Outside a terminal, **Ctrl+K** also opens it.
 | Ctrl+Alt+\ | Shell focus: hide every panel, then restore exactly what was showing |
 | Ctrl+Alt+T | New terminal in the bottom panel, on the focused host |
 | Ctrl+Shift+Enter | Maximize or restore the active pane |
+| Ctrl+Shift+Y | Fill the [sudo password](#sudo-password), while sudo asks for it |
 | Ctrl+Shift+U | Focus mode: only the terminal |
 | Ctrl+Shift+/ | Keyboard shortcuts (and rebinding them) |
 | Ctrl+Shift+↑ / ↓ | Previous / next prompt (with shell integration) |

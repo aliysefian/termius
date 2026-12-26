@@ -33,6 +33,9 @@ pub struct AppConfig {
     /// here, and then only for identities that have a secret; see `totp`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub totp_enabled: bool,
+    /// Offer a saved password when sudo asks for one, on hosts set up for it. Off until switched on here; see `sudofill`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sudo_fill_enabled: bool,
     /// Keep the remembered-device key when the vault is locked. Off by default: locking then also forgets the key, so
     /// the master password is needed to open the vault again (otherwise the lock screen unlocks itself at once).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -130,5 +133,15 @@ mod tests {
         };
         cfg.save(dir.path()).unwrap();
         assert_eq!(AppConfig::load(dir.path()).unwrap(), cfg);
+    }
+
+    #[test]
+    fn sudo_filling_is_off_until_it_is_switched_on() {
+        assert!(!AppConfig::default().sudo_fill_enabled);
+        // As a computer that had SSHVault before the switch existed.
+        assert!(!serde_json::from_str::<AppConfig>(r#"{"totp_enabled":true}"#).unwrap().sudo_fill_enabled);
+        let dir = tempfile::TempDir::new().unwrap();
+        AppConfig { sudo_fill_enabled: true, ..Default::default() }.save(dir.path()).unwrap();
+        assert!(AppConfig::load(dir.path()).unwrap().sudo_fill_enabled);
     }
 }

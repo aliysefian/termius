@@ -277,10 +277,9 @@ pub fn delete_identity(
     let mut detached = Vec::new();
     for h in hosts {
         if let Some(mut data) = h.data {
-            if data.identity_id == Some(id) {
-                data.identity_id = None;
+            if let Some(was) = crate::hostcreds::detach_identity(&mut data, id) {
                 save_record(&state, Collection::Hosts, Some(h.id), Some(h.rev), data)?;
-                detached.push(h.id);
+                detached.push((h.id, was));
             }
         }
     }

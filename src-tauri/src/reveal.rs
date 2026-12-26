@@ -7,15 +7,22 @@
 //!   every attempt for a growing lockout, without even checking the password.
 //! * Locking the vault or pressing "hide" closes the window.
 //!
+//! * Filling a saved sudo password asks once too, with a window of its own
+//!   ([`FILL_GRACE`]): neither window opens the other.
+//!
 //! The gate is time-injectable so its rules can be unit tested.
 
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::models::AuthMethod;
 
 pub const GRACE: Duration = Duration::from_secs(120);
+/// How long sudo passwords can be filled after the master password or the last
+/// fill. As long as sudo itself remembers a password.
+pub const FILL_GRACE: Duration = Duration::from_secs(15 * 60);
 pub const MAX_FAILURES: u32 = 5;
 pub const BASE_LOCKOUT: Duration = Duration::from_secs(30);
 
@@ -34,6 +41,8 @@ pub enum GateError {
 #[derive(Debug, Default)]
 pub struct RevealGate {
     open_until: Option<Instant>,
+    /// The vault sudo passwords may be filled from, and until when.
+    fill_until: Option<(Uuid, Instant)>,
     failures: u32,
     locked_until: Option<Instant>,
     lockouts: u32,
@@ -64,6 +73,38 @@ impl RevealGate {
         password: Option<&[u8]>,
         verify: impl FnOnce(&[u8]) -> bool,
     ) -> Result<(), GateError> {
+        let open = self.is_open(now);
+        self.attempt(now, password, open, verify)?;
+        if password.is_some() {
+            self.open_until = Some(now + GRACE);
+        }
+        Ok(())
+    }
+
+    /// As [`check`](Self::check), for filling a sudo password from `vault`.
+    /// Wrong passwords count together with those of a reveal.
+    pub fn check_fill(
+        &mut self,
+        now: Instant,
+        vault: Uuid,
+        password: Option<&[u8]>,
+        verify: impl FnOnce(&[u8]) -> bool,
+    ) -> Result<(), GateError> {
+        let open = self
+            .fill_until
+            .is_some_and(|(id, until)| id == vault && now < until);
+        self.attempt(now, password, open, verify)?;
+        self.fill_until = Some((vault, now + FILL_GRACE));
+        Ok(())
+    }
+
+    fn attempt(
+        &mut self,
+        now: Instant,
+        password: Option<&[u8]>,
+        open: bool,
+        verify: impl FnOnce(&[u8]) -> bool,
+    ) -> Result<(), GateError> {
         if let Some(until) = self.locked_until {
             if now < until {
                 return Err(GateError::LockedOut {
@@ -73,17 +114,16 @@ impl RevealGate {
             self.locked_until = None;
         }
         match password {
-            None if self.is_open(now) => Ok(()),
+            None if open => Ok(()),
             None => Err(GateError::ReauthRequired),
             Some(pw) => {
                 if verify(pw) {
                     self.failures = 0;
                     self.lockouts = 0;
-                    self.open_until = Some(now + GRACE);
                     Ok(())
                 } else {
                     self.failures += 1;
-                    self.open_until = None;
+                    self.lock();
                     if self.failures >= MAX_FAILURES {
                         self.failures = 0;
                         self.lockouts += 1;
@@ -109,9 +149,15 @@ impl RevealGate {
         self.locked_until.filter(|t| now < *t).map(|t| t - now)
     }
 
-    /// Close the grace window (vault locked, or the user pressed "hide").
+    /// Close the reveal window (the user pressed "hide").
     pub fn close(&mut self) {
         self.open_until = None;
+    }
+
+    /// Close every window: the vault was locked, or a password was wrong.
+    pub fn lock(&mut self) {
+        self.open_until = None;
+        self.fill_until = None;
     }
 }
 
@@ -233,6 +279,37 @@ mod tests {
         g.check(t0, Some(RIGHT), verify).unwrap();
         g.close();
         assert_eq!(g.check(t0, None, verify), Err(GateError::ReauthRequired));
+    }
+
+    #[test]
+    fn filling_has_a_window_of_its_own_for_one_vault() {
+        let (vault, other) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut g = RevealGate::new();
+        let t0 = Instant::now();
+        // A reveal does not allow a fill, nor a fill a reveal.
+        g.check(t0, Some(RIGHT), verify).unwrap();
+        assert_eq!(g.check_fill(t0, vault, None, verify), Err(GateError::ReauthRequired));
+        g.close();
+        g.check_fill(t0, vault, Some(RIGHT), verify).unwrap();
+        assert_eq!(g.check(t0, None, verify), Err(GateError::ReauthRequired));
+        // Each fill keeps it open; left alone it ends. "Hide" is about reveals.
+        g.close();
+        let t1 = t0 + FILL_GRACE - Duration::from_secs(1);
+        assert_eq!(g.check_fill(t1, other, None, verify), Err(GateError::ReauthRequired));
+        assert_eq!(g.check_fill(t1, vault, None, verify), Ok(()));
+        let t2 = t1 + FILL_GRACE - Duration::from_secs(1);
+        assert_eq!(g.check_fill(t2, vault, None, verify), Ok(()));
+        assert_eq!(g.check_fill(t2 + FILL_GRACE, vault, None, verify), Err(GateError::ReauthRequired));
+        // Locking ends it, and so does a wrong password, which counts for both.
+        g.check_fill(t2, vault, Some(RIGHT), verify).unwrap();
+        g.lock();
+        assert_eq!(g.check_fill(t2, vault, None, verify), Err(GateError::ReauthRequired));
+        g.check_fill(t2, vault, Some(RIGHT), verify).unwrap();
+        for _ in 0..MAX_FAILURES {
+            assert!(g.check(t2, Some(b"nope"), verify).is_err());
+        }
+        assert!(matches!(g.check_fill(t2, vault, None, verify), Err(GateError::LockedOut { .. })));
+        assert!(matches!(g.check_fill(t2, vault, Some(RIGHT), verify), Err(GateError::LockedOut { .. })));
     }
 
     #[test]

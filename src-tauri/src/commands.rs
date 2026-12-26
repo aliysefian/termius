@@ -72,6 +72,7 @@ pub mod tmux;
 pub mod confighistory;
 pub mod fim;
 pub mod terminal_windows;
+pub mod sudofill;
 pub mod sshconfig;
 pub use sshconfig::*;
 pub mod updates;
@@ -841,7 +842,7 @@ pub async fn close_everything(state: &AppState) {
         .reveal
         .lock()
         .unwrap_or_else(|p| p.into_inner())
-        .close();
+        .lock();
     state.logs.lock().unwrap_or_else(|p| p.into_inner()).clear();
 }
 
@@ -1294,7 +1295,7 @@ struct Trashed {
     /// Records removed along with it (a host's own credential), restored first.
     along: Vec<(Collection, Uuid, serde_json::Value)>,
     /// Hosts this credential was detached from, re-attached on undo.
-    detached_from: Vec<Uuid>,
+    detached_from: Vec<(Uuid, crate::hostcreds::Detached)>,
 }
 
 const UNDO_WINDOW: std::time::Duration = std::time::Duration::from_secs(10 * 60);
@@ -1324,7 +1325,7 @@ fn delete_record_with(
     id: Uuid,
     base_rev: Option<u64>,
     along: Vec<(Collection, Uuid, serde_json::Value)>,
-    detached_from: Vec<Uuid>,
+    detached_from: Vec<(Uuid, crate::hostcreds::Detached)>,
 ) -> ApiResult<()> {
     let base = base_for(Some(id), base_rev);
     let data = state.session.with_vault(|v| {
@@ -1864,6 +1865,7 @@ pub fn save_host_with_credentials(
     base_rev: Option<u64>,
     host: Host,
     credentials: crate::hostcreds::HostCredentials,
+    sudo: Option<crate::hostcreds::SudoCredentials>,
 ) -> ApiResult<crate::hostcreds::SaveOutcome> {
     if host.label.trim().is_empty() || host.hostname.trim().is_empty() {
         return Err(ApiError::new(
@@ -1882,12 +1884,13 @@ pub fn save_host_with_credentials(
     let mut error = None;
     let outcome =
         state.session.with_vault(|v| {
-            match crate::hostcreds::save_host_with_credentials(
+            match crate::hostcreds::save_host_with_sudo(
                 v,
                 id,
                 base_for(id, base_rev),
                 host,
                 credentials,
+                sudo.unwrap_or_default(),
             ) {
                 Ok(o) => Ok(Some(o)),
                 Err(crate::hostcreds::HostCredError::Vault(e)) => Err(e),
@@ -1916,14 +1919,15 @@ pub fn delete_host(state: State<'_, AppState>, id: Uuid, base_rev: Option<u64>) 
         .session
         .with_vault(|v| match v.get::<Host>(Collection::Hosts, id) {
             Ok(Record { data: Some(h), .. }) => {
-                let owned = h
-                    .identity_id
-                    .and_then(|iid| v.get::<serde_json::Value>(Collection::Identities, iid).ok().map(|r| (iid, r.data)))
-                    .and_then(|(iid, d)| d.map(|d| (iid, d)))
-                    .filter(|(_, d)| d.get("for_host").and_then(|f| f.as_str()) == Some(&id.to_string()))
-                    .map(|(iid, d)| (Collection::Identities, iid, d));
+                let mut owned = Vec::new();
+                for iid in crate::hostcreds::used(&h) {
+                    let Ok(Record { data: Some(d), .. }) = v.get::<serde_json::Value>(Collection::Identities, iid) else { continue };
+                    if d.get("for_host").and_then(|f| f.as_str()) == Some(&id.to_string()) {
+                        owned.push((Collection::Identities, iid, d));
+                    }
+                }
                 crate::hostcreds::release_for_deleted_host(v, &h, id)?;
-                Ok(owned.into_iter().collect::<Vec<_>>())
+                Ok(owned)
             }
             _ => Ok(Vec::new()),
         })?;
@@ -1986,24 +1990,11 @@ pub struct RevealResponse {
     pub grace_secs: u64,
 }
 
-/// Show an identity's password, key or passphrase. Requires the master
-/// password unless it was entered within the last couple of minutes. See
-/// `reveal.rs` for the grace window and lockout rules.
-#[tauri::command]
-pub async fn reveal_identity(
-    state: State<'_, AppState>,
-    id: Uuid,
-    master_password: Option<String>,
-) -> ApiResult<RevealResponse> {
+/// A refusal of the master password gate. `ask` says what the password is wanted for.
+fn gate_error(e: crate::reveal::GateError, ask: &str) -> ApiError {
     use crate::reveal::GateError;
-    use std::time::Instant;
-    let master_password = master_password.map(Zeroizing::new);
-
-    let gate_err = |e: GateError| match e {
-        GateError::ReauthRequired => ApiError::new(
-            "reauth_required",
-            "Enter your master password to reveal this",
-        ),
+    match e {
+        GateError::ReauthRequired => ApiError::new("reauth_required", ask),
         GateError::WrongPassword { attempts_left } => ApiError::new(
             "wrong_password",
             format!("Wrong master password. {attempts_left} attempt(s) left before a lockout."),
@@ -2015,42 +2006,52 @@ pub async fn reveal_identity(
                 retry_in.as_secs().max(1)
             ),
         ),
-    };
+    }
+}
 
-    let ok = match &master_password {
-        None => None,
-        Some(pw) => {
-            if let Some(wait) = state
-                .reveal
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .locked_out(Instant::now())
-            {
-                return Err(gate_err(GateError::LockedOut { retry_in: wait }));
-            }
-            // Argon2id is slow on purpose: derive off the async executor and
-            // without holding the vault lock.
-            let (vault_id, slot) = state
-                .session
-                .with_vault(|v| Ok((v.vault_id(), v.password_slot())))?;
-            let pw = pw.clone();
-            let key = tauri::async_runtime::spawn_blocking(move || {
-                crate::vault::format::open_slot(vault_id, &slot, pw.as_bytes())
-            })
-            .await
-            .map_err(|e| ApiError::new("reveal", e.to_string()))??;
-            Some(match key {
-                Some(k) => state.session.with_vault(|v| Ok(v.master_key().ct_eq(&k)))?,
-                None => false,
-            })
-        }
-    };
+/// Whether this is the open vault's master password; false without one. The gate decides what follows from it, and a
+/// lockout is refused here already, before the slow derivation.
+async fn check_master_password(state: &AppState, password: Option<&Zeroizing<String>>) -> ApiResult<bool> {
+    let Some(pw) = password else { return Ok(false) };
+    let locked_out = state
+        .reveal
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .locked_out(std::time::Instant::now());
+    if let Some(retry_in) = locked_out {
+        return Err(gate_error(crate::reveal::GateError::LockedOut { retry_in }, ""));
+    }
+    // Argon2id is slow on purpose: derive off the async executor and without holding the vault lock.
+    let (vault_id, slot) = state
+        .session
+        .with_vault(|v| Ok((v.vault_id(), v.password_slot())))?;
+    let pw = pw.clone();
+    let key = tauri::async_runtime::spawn_blocking(move || crate::vault::format::open_slot(vault_id, &slot, pw.as_bytes()))
+        .await
+        .map_err(|e| ApiError::new("reveal", e.to_string()))??;
+    match key {
+        Some(k) => Ok(state.session.with_vault(|v| Ok(v.master_key().ct_eq(&k)))?),
+        None => Ok(false),
+    }
+}
 
+/// Show an identity's password, key or passphrase. Requires the master
+/// password unless it was entered within the last couple of minutes. See
+/// `reveal.rs` for the grace window and lockout rules.
+#[tauri::command]
+pub async fn reveal_identity(
+    state: State<'_, AppState>,
+    id: Uuid,
+    master_password: Option<String>,
+) -> ApiResult<RevealResponse> {
+    use std::time::Instant;
+    let master_password = master_password.map(Zeroizing::new);
+    let ok = check_master_password(&state, master_password.as_ref()).await?;
     {
         let mut gate = state.reveal.lock().unwrap_or_else(|p| p.into_inner());
         let pw = master_password.as_ref().map(|p| p.as_bytes());
-        gate.check(Instant::now(), pw, |_| ok.unwrap_or(false))
-            .map_err(gate_err)?;
+        gate.check(Instant::now(), pw, |_| ok)
+            .map_err(|e| gate_error(e, "Enter your master password to reveal this"))?;
     }
 
     let identity = state
@@ -2211,9 +2212,22 @@ pub async fn ssh_connect(
     on_data: Channel<InvokeResponseBody>,
 ) -> ApiResult<()> {
     let mut target = resolve_target(&state, host_id, credentials)?;
+    let host = state.session.with_vault(|v| v.get::<Host>(Collection::Hosts, host_id))?.data;
+    let fill_sudo = sudofill::enabled(&state);
+    let (sudo, sudo_host) = match host.as_ref().filter(|h| fill_sudo && h.sudo.as_ref().is_some_and(|s| s.asks())) {
+        Some(h) => (
+            Some(sudofill::watch(app.clone(), pane_id.clone(), target.username.clone())),
+            Some(crate::ssh::SudoHost {
+                id: host_id,
+                route: target.route(),
+                login: target.username.clone(),
+                had_login_identity: with_keys(&state, |v| sudofill::login_identity(v, h))?.is_some(),
+            }),
+        ),
+        None => (None, None),
+    };
     if target.forward_agent {
         // A session that forwards the agent can switch it off and on, and is told of every signature asked for.
-        let host = state.session.with_vault(|v| v.get::<Host>(Collection::Hosts, host_id))?.data;
         let observer = Arc::new(network::SignatureNotifier {
             app: app.clone(),
             pane_id: pane_id.clone(),
@@ -2235,11 +2249,13 @@ pub async fn ssh_connect(
         target,
         cols: cols.max(2),
         rows: rows.max(1),
+        sudo,
     };
-    state.ssh.connect(pane_id.clone(), params, sink)?;
-    // The window that opened it owns it, and its output goes there (until it is moved).
-    state.terminals.registry.register(&pane_id, window.label(), serde_json::Value::Null);
-    state.terminals.add(&pane_id, out);
+    state.ssh.connect_saved(pane_id.clone(), params, sink, sudo_host, || {
+        // Register the owner and output before the session can report anything to the pane.
+        state.terminals.registry.register(&pane_id, window.label(), serde_json::Value::Null);
+        state.terminals.add(&pane_id, out);
+    })?;
     Ok(())
 }
 

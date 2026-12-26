@@ -78,6 +78,38 @@ export async function revealIdentity(id: Uuid, reason: string): Promise<Revealed
   }
 }
 
+const FILL_NOTE = "You won't be asked again while you keep filling, until 15 minutes go by without one. Locking the vault ends that early.";
+
+/**
+ * Run a sudo fill, asking for the master password when the backend wants it and again after a wrong one. False if the
+ * person cancels. The keyboard goes back to where it was.
+ */
+export async function withFillPassword(reason: string, run: (password: string | null) => Promise<void>): Promise<boolean> {
+  const before = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
+  let asked = false;
+  let password: string | null = null;
+  let error: string | null = null;
+  try {
+    for (;;) {
+      try {
+        await run(password);
+        return true;
+      } catch (e) {
+        if (!isApiError(e) || !["reauth_required", "wrong_password", "locked_out"].includes(e.code)) throw e;
+        if (e.code !== "reauth_required") error = e.message;
+        asked = true;
+        password = await secrets.ask(reason, error, "Fill password", FILL_NOTE);
+        if (password === null) return false;
+      }
+    }
+  } finally {
+    if (asked) {
+      secrets.prompt = null;
+      before?.focus?.();
+    }
+  }
+}
+
 /**
  * Run `action` with the master password, asking again after a wrong one.
  * Every call asks: used for sensitive actions that have no grace window.
