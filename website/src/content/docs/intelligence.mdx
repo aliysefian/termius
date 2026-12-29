@@ -1,19 +1,19 @@
 ---
-title: "Insights"
-description: "Check your hosts with fixed local rules, watch them over time and see health on the topology map."
+title: "Insights and optional AI"
+description: "Check your hosts with fixed local rules, and optionally ask your own AI provider about a summary you can read before it is sent."
 section: "Work"
 order: 10
 ---
 
 <Callout type="warning">
 
-New in 0.69.0 and experimental.
+New in 0.69.0 and experimental. The AI part has been tried with a real model server on the same computer, but not yet with commercial providers or Sub2API.
 
 </Callout>
 
-**Insights** in the side rail checks the SSH hosts you choose. The results stay on your computer. Hosts are checked when you ask, or in the background if you switch that on.
+**Insights** in the side rail checks the SSH hosts you choose. It works without AI. Hosts are checked when you ask, or in the background if you switch that on.
 
-Interactive tutorials: [check host health](/tutorials/infrastructure-intelligence), [history and the map](/tutorials/insights-history).
+Interactive tutorials: [check health and ask AI](/tutorials/infrastructure-intelligence), [history and the map](/tutorials/insights-history).
 
 ## Check your hosts
 
@@ -48,12 +48,61 @@ Under **Check the selected hosts in the background** choose 15 minutes, an hour 
 
 **Show on the topology map** colours hosts by health and, for a host you click, lists what is reached through it by your saved jump hosts.
 
-## Locking
+## Switch on AI (optional)
 
-Locking the vault forgets the readings. The saved history stays encrypted on disk until you clear it or it expires.
+AI is off until you switch it on.
+
+1. **Settings → Integrations → AI assistant** (or **Insights → Privacy**): tick **Enable AI**. For anything except a model server on this computer, also tick **Enable external AI**.
+2. **Providers → Add provider:** choose the type, then enter the base URL, API key and model. **Test and list models** saves the provider and asks it which models it has.
+
+| Provider | Base URL |
+|---|---|
+| Sub2API | your instance, such as `https://sub2api.example.com` |
+| OpenAI | `https://api.openai.com` |
+| Anthropic | `https://api.anthropic.com` |
+| Google Gemini | `https://generativelanguage.googleapis.com` |
+| Ollama | `http://127.0.0.1:11434` |
+| LM Studio | `http://127.0.0.1:1234` |
+
+OpenRouter, DeepSeek, Groq, Mistral, vLLM, llama.cpp, LiteLLM and other OpenAI-compatible servers are in the list too. Azure OpenAI is not supported.
+
+If the test says the provider **refused access (HTTP 403)**, your key may be fine: some providers block whole countries or networks.
+
+API keys are kept in your system keychain (on Linux this needs GNOME Keyring or KWallet), apart from the vault, and are sent only to the address you entered them for. Plain `http` is allowed only to this computer.
+
+<Callout type="note">
+
+A gateway such as Sub2API or LiteLLM may forward what you send to outside providers, even when you host it yourself. SSHVault treats it as external.
+
+</Callout>
+
+## Ask a question
+
+1. Check some hosts first: questions are about their latest readings.
+2. Open **AI Assistant**, choose a provider and one of the built-in questions.
+3. Press **Review what would be sent**. You see the destination, the model and the exact request body.
+4. Press **Approve and send**. The answer appears as plain text, and you can cancel while it arrives.
+
+Hosts are sent as random references such as `host_4f2a9c1e`. SSHVault puts your names back when it shows the answer.
+
+To type your own question, tick **Allow free-text questions** under Privacy. Your text is checked for secrets and saved host names, but no check can catch everything.
+
+## What is shared
+
+| Privacy profile | Sent |
+|---|---|
+| **Strict** (default) | Host status and which rules fired |
+| **Infrastructure Health** | Also CPU, memory, disk and load rounded to 5%, and container and service counts |
+| **Custom Restricted** | The categories you tick |
+
+No profile shares host names, addresses, user names, passwords, keys, logs, files, command output or environment variables. The model cannot run commands or change anything.
+
+## Switching off and activity
+
+Untick **Enable AI** to cancel any request and stop all contact with providers. Locking the vault does the same for a request in progress and forgets the readings and answers. **Activity** lists what was sent or refused, with token counts, and no questions or answers.
 
 ## Limits
 
 - No charts or incidents, and no checks of certificates, databases, backups or Kubernetes.
-- Readings are Linux-only.
-- Optional AI and read-only MCP access are in development and not part of released versions. More in [known limitations](https://github.com/aliysefian/termius/blob/main/docs/intelligence/KNOWN_LIMITATIONS.md).
+- Read-only MCP access is in development and not part of released versions.
+- The code that talks to AI providers is separated from the vault within the app, but not by the operating system. More in [the privacy guarantees](https://github.com/aliysefian/termius/blob/main/docs/intelligence/PRIVACY_GUARANTEES.md) and [known limitations](https://github.com/aliysefian/termius/blob/main/docs/intelligence/KNOWN_LIMITATIONS.md).

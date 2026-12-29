@@ -71,7 +71,7 @@ fn default_timeout() -> u32 {
     90
 }
 fn default_max_tokens() -> u32 {
-    1500
+    4000
 }
 fn yes() -> bool {
     true

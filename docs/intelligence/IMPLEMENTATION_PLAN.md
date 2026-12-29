@@ -11,16 +11,17 @@
 | 6 | Dashboard | Partial: overview list |
 | 7 | Topology | Partial: health, filter and dependents on the existing map; jump-host links only for MCP |
 | 8 | Provider abstraction and settings | Done, inside the Intelligence page |
-| 9 | OpenAI-compatible and Sub2API | Done against mocks |
-| 10 | Native and local adapters | Anthropic and Gemini against mocks; local via OpenAI mode; Azure not started |
+| 9 | OpenAI-compatible and Sub2API | Done; tried with a real llama.cpp server, not with a Sub2API instance |
+| 10 | Native and local adapters | Anthropic format tried with a real llama.cpp server, Gemini against mocks; both checked against the official SDKs; Azure not started |
 | 11 | Assistant | Partial: single questions, no tool calls |
 | 12 | Data Sharing Inspector | Done |
-| 13 | MCP | Read-only, Linux; tested with a stand-in client only |
+| 13 | MCP | Read-only, Linux; tested with a stand-in client only. Held back from releases by the `mcp-preview` cargo feature |
 | 14 | Time Machine | Partial: timeline and two-point comparison |
 | 15 | Usage and audit | Partial: tokens and requests; no cost estimates or monthly budget |
-| 16 | Hardening and release validation | Not done. AI and MCP are held back from releases by the `ai-preview` cargo feature |
+| 16 | Hardening and release validation | Partial: the owner chose to release AI as experimental and off by default in 0.69.0; no independent review yet |
 
 ## Next, in order
-1. Try real providers (Sub2API first), a real keychain and a real MCP client, in a build made with `pnpm tauri dev --features ai-preview`.
-2. Independent security review. Then remove the gate (`AI_AVAILABLE` in `src-tauri/src/intelligence.rs`) and bring back the user guide, website page and tutorials for AI and MCP, which are in the history at `045dcf9`.
-3. TLS, database and backup collectors.
+1. Try Sub2API and the commercial providers with real keys (`crates/intel/tests/live.rs` runs against any of them).
+2. Independent security review.
+3. A real MCP client, in a build made with `pnpm tauri dev --features mcp-preview`. Then remove the gate (`MCP_AVAILABLE` in `src-tauri/src/intelligence.rs`) and bring back its guide and tutorial from `045dcf9`.
+4. TLS, database and backup collectors.

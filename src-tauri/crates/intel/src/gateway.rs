@@ -100,6 +100,7 @@ impl GatewayError {
             Self::Cancelled => "cancelled",
             Self::KeyEchoed => "key_echoed",
             Self::Provider(ProviderError::Auth) => "provider_auth",
+            Self::Provider(ProviderError::Forbidden) => "provider_forbidden",
             Self::Provider(ProviderError::Redirect) => "provider_redirect",
             Self::Provider(ProviderError::Timeout) => "provider_timeout",
             Self::Provider(_) => "provider_error",

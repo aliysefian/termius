@@ -6,8 +6,9 @@ View changelog**.
 
 ## Unreleased
 
-- **New (experimental):** **Insights**, a side-rail page that checks the SSH hosts you choose and flags full disks, memory, CPU and load pressure, hot CPUs, unhealthy containers, failed services, fast-growing disks and hosts that could not be read, with what to look at next. The results stay on this computer. Checks run when you ask, or in the background if you switch that on.
+- **New (experimental):** **Insights**, a side-rail page that checks the SSH hosts you choose and flags full disks, memory, CPU and load pressure, hot CPUs, unhealthy containers, failed services, fast-growing disks and hosts that could not be read, with what to look at next. It needs no AI. Checks run when you ask, or in the background if you switch that on.
 - **New (experimental):** encrypted check history with a **Timeline**, and health and "what is reached through this host" on the **Topology** map.
+- **New (experimental):** an optional **AI assistant**, off by default. Switch it on under **Settings → Integrations → AI assistant**, then add your own provider (Sub2API, OpenAI, Anthropic, Gemini, OpenRouter, a local model server and others) and test the connection. It comments on your Insights checks. You see the exact request before it is sent; host names, addresses, credentials, logs and files are never part of it, and the model cannot run anything. API keys are kept in the system keychain. It has been tried with a real local model server, not yet with commercial providers.
 - **Fixed:** the host security audit failed on a server that runs a container with no port map.
 - **Security:** updated the bundled libraries that had published security advisories (cookie, curve25519-dalek, libz-sys, p521, serde_json and url).
 

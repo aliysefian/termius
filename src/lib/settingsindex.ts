@@ -26,6 +26,7 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   { label: "Smart completion", query: "smart completion", words: "autocomplete suggestions ghost" },
   { label: "Alerts and monitoring history", query: "alerts", words: "notify cpu memory disk quiet hours charts" },
   { label: "Notification channels (Telegram, Bale, email)", query: "telegram", words: "bale email smtp bot token chat monitoring alerts messages proxy socks socks5 http blocked" },
+  { label: "AI assistant (off by default)", query: "ai assistant", words: "artificial intelligence provider model sub2api openai anthropic claude gemini ollama llm" },
   { label: "Auto-reconnect", query: "auto-reconnect", words: "connection drop" },
   { label: "Close tab when session ends", query: "close tab", words: "exit logout session ended finished terminal pane" },
   { label: "Keep running in the tray when the window is closed", query: "tray", words: "system tray minimize close window background exit quit notification area" },

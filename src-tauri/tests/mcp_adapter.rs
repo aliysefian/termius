@@ -1,6 +1,6 @@
 //! The built program as an MCP client would start it, against the app's real socket and session code. Released builds
 //! have no MCP access: for those, `tests/mcp_held_back.rs` checks that the program refuses.
-#![cfg(all(target_os = "linux", feature = "ai-preview"))]
+#![cfg(all(target_os = "linux", feature = "mcp-preview"))]
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};

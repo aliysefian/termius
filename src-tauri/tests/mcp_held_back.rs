@@ -1,5 +1,5 @@
-//! A build without the `ai-preview` feature, which is every released one, must not act as an MCP adapter.
-#![cfg(not(feature = "ai-preview"))]
+//! A build without the `mcp-preview` feature, which is every released one, must not act as an MCP adapter.
+#![cfg(not(feature = "mcp-preview"))]
 
 use std::process::{Command, Stdio};
 

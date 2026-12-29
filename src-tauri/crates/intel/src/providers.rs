@@ -20,6 +20,8 @@ pub const MAX_RESPONSE: usize = 1024 * 1024;
 pub enum ProviderError {
     #[error("the provider rejected the API key")]
     Auth,
+    #[error("the provider refused access (HTTP 403): this key may lack permission, or the provider may block your network or country")]
+    Forbidden,
     #[error("the provider's rate limit was reached; try again later")]
     RateLimited,
     #[error("the provider does not know that model or endpoint")]
@@ -38,6 +40,8 @@ pub enum ProviderError {
     TooLarge,
     #[error("the response was not in the expected format")]
     Invalid,
+    #[error("the model reached the answer limit before writing any answer; raise Maximum answer tokens for this provider")]
+    NoRoom,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -64,7 +68,9 @@ pub fn request_body(profile: &Profile, prompt: &Prompt) -> Value {
             // OpenAI deprecated `max_tokens`; most compatible servers only know the old name.
             let key = if profile.kind == ProviderKind::Openai { "max_completion_tokens" } else { "max_tokens" };
             body[key] = json!(max);
-            if stream && profile.kind == ProviderKind::Openai {
+            // Without this a streamed answer carries no token counts, and the daily budget could not count it. Mistral
+            // reports them anyway and refuses fields it does not know; so may an unknown server.
+            if stream && !matches!(profile.kind, ProviderKind::Mistral | ProviderKind::Custom) {
                 body["stream_options"] = json!({"include_usage": true});
             }
             body
@@ -129,7 +135,9 @@ pub async fn send(request: RequestBuilder) -> Result<Response, ProviderError> {
     match status {
         200..=299 => Ok(response),
         300..=399 => Err(ProviderError::Redirect),
-        401 | 403 => Err(ProviderError::Auth),
+        401 => Err(ProviderError::Auth),
+        // Several providers answer 403 to a whole country or network before looking at the key.
+        403 => Err(ProviderError::Forbidden),
         404 => Err(ProviderError::NotFound),
         429 => Err(ProviderError::RateLimited),
         500..=599 => Err(ProviderError::Server(status)),
@@ -171,6 +179,16 @@ pub fn parse_models(mode: ApiMode, body: &Value) -> Result<Vec<String>, Provider
     Ok(out)
 }
 
+/// Whether the model stopped because it reached the answer limit. A model that thinks first can do so with no text.
+fn hit_limit(mode: ApiMode, v: &Value) -> bool {
+    match mode {
+        ApiMode::OpenaiCompatible => v["choices"][0]["finish_reason"] == "length",
+        // On the message itself, or in the streamed `message_delta`.
+        ApiMode::Anthropic => v["stop_reason"] == "max_tokens" || v["delta"]["stop_reason"] == "max_tokens",
+        ApiMode::Gemini => v["candidates"][0]["finishReason"] == "MAX_TOKENS",
+    }
+}
+
 /// The text and token counts in one JSON value: a whole response, or one streamed event.
 fn parse_part(mode: ApiMode, v: &Value, streamed: bool, usage: &mut Usage) -> String {
     let count = |x: &Value| x.as_u64();
@@ -196,7 +214,7 @@ fn parse_part(mode: ApiMode, v: &Value, streamed: bool, usage: &mut Usage) -> St
         }
         ApiMode::Gemini => {
             set(&v["usageMetadata"]["promptTokenCount"], &v["usageMetadata"]["candidatesTokenCount"]);
-            v["candidates"][0]["content"]["parts"].as_array().into_iter().flatten().filter_map(|p| p["text"].as_str()).collect()
+            v["candidates"][0]["content"]["parts"].as_array().into_iter().flatten().filter(|p| p["thought"] != true).filter_map(|p| p["text"].as_str()).collect()
         }
     }
 }
@@ -214,12 +232,12 @@ pub async fn read_answer(
         let body = read_json(response).await?;
         let text = parse_part(mode, &body, false, &mut usage);
         if text.is_empty() {
-            return Err(ProviderError::Invalid);
+            return Err(if hit_limit(mode, &body) { ProviderError::NoRoom } else { ProviderError::Invalid });
         }
         on_text(&text)?;
         return Ok(usage);
     }
-    let (mut pending, mut total, mut any) = (Vec::new(), 0usize, false);
+    let (mut pending, mut total, mut any, mut limited) = (Vec::new(), 0usize, false, false);
     while let Some(chunk) = response.chunk().await.map_err(transport)? {
         total += chunk.len();
         if total > MAX_RESPONSE {
@@ -237,6 +255,7 @@ pub async fn read_answer(
             if event["type"] == "error" || !event["error"].is_null() {
                 return Err(ProviderError::Server(200));
             }
+            limited |= hit_limit(mode, &event);
             let text = parse_part(mode, &event, true, &mut usage);
             if !text.is_empty() {
                 any = true;
@@ -246,6 +265,8 @@ pub async fn read_answer(
     }
     if any {
         Ok(usage)
+    } else if limited {
+        Err(ProviderError::NoRoom)
     } else {
         Err(ProviderError::Invalid)
     }

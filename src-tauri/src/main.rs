@@ -5,7 +5,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     // `sshvault mcp`: the sandboxed relay an MCP client starts. First, while there is still only one thread.
     if args.get(1).map(String::as_str) == Some("mcp") {
-        if !sshvault_lib::intelligence::AI_AVAILABLE {
+        if !sshvault_lib::intelligence::MCP_AVAILABLE {
             eprintln!("sshvault: MCP access is not part of this version.");
             std::process::exit(1);
         }

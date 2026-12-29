@@ -249,6 +249,50 @@ async fn anthropic_and_gemini_formats_stream_and_report_usage() {
     }
 }
 
+/// Streaming is the default, so the daily budget depends on asking for the counts.
+#[tokio::test]
+async fn a_streamed_answer_asks_for_and_reports_token_counts() {
+    // The counts come in a last event with no choices.
+    let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":3}}\n\ndata: [DONE]\n\n";
+    for (kind, asks) in [(ProviderKind::Sub2api, true), (ProviderKind::Openai, true), (ProviderKind::Ollama, true), (ProviderKind::Mistral, false), (ProviderKind::Custom, false)] {
+        let (addr, seen) = server(http("200 OK", "text/event-stream", body)).await;
+        let (g, mut s, id) = setup(&addr, ApiMode::OpenaiCompatible, kind);
+        s.providers[0].streaming = true;
+        let p = prepare(&g, &s, id).unwrap();
+        let (_, r) = g.send(&s, p.id, true, 0, &|_| {}).await;
+        assert_eq!(r.unwrap().usage.output_tokens, Some(3));
+        assert_eq!(seen.lock().unwrap()[0].contains("include_usage"), asks, "{kind:?}");
+    }
+}
+
+/// A provider that blocks a country or network answers 403 whatever the key is, so it must not be called a bad key.
+#[tokio::test]
+async fn a_403_is_not_reported_as_a_bad_key() {
+    let (addr, _) = server(http("403 Forbidden", "application/json", r#"{"error":{"type":"forbidden","message":"Request not allowed"}}"#)).await;
+    let (g, s, id) = setup(&addr, ApiMode::Anthropic, ProviderKind::Anthropic);
+    let e = g.list_models(&s, id).await.unwrap_err();
+    assert_eq!(e.code(), "provider_forbidden");
+    assert!(e.to_string().contains("network or country"), "{e}");
+}
+
+/// A model that thinks first can use the whole limit with no answer; the person is told what to change.
+#[tokio::test]
+async fn an_answer_limit_used_up_before_any_text_says_so() {
+    for (mode, kind, whole, event) in [
+        (ApiMode::OpenaiCompatible, ProviderKind::Openai, r#"{"choices":[{"message":{"content":""},"finish_reason":"length"}]}"#, r#"{"choices":[{"delta":{},"finish_reason":"length"}]}"#),
+        (ApiMode::Anthropic, ProviderKind::Anthropic, r#"{"content":[{"type":"thinking","thinking":"hm"}],"stop_reason":"max_tokens"}"#, r#"{"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":100}}"#),
+        (ApiMode::Gemini, ProviderKind::Gemini, r#"{"candidates":[{"content":{"parts":[{"text":"hm","thought":true}]},"finishReason":"MAX_TOKENS"}]}"#, r#"{"candidates":[{"finishReason":"MAX_TOKENS"}]}"#),
+    ] {
+        for (streaming, response) in [(false, ok(whole)), (true, http("200 OK", "text/event-stream", &format!("data: {event}\n\n")))] {
+            let (addr, _) = server(response).await;
+            let (g, mut s, id) = setup(&addr, mode, kind);
+            s.providers[0].streaming = streaming;
+            let p = prepare(&g, &s, id).unwrap();
+            assert!(matches!(run(&g, &s, &p).await.0, Err(GatewayError::Provider(ProviderError::NoRoom))), "{mode:?} {streaming}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn models_are_discovered_and_bad_responses_are_refused() {
     let (addr, seen) = server(ok(r#"{"data":[{"id":"b"},{"id":"a"},{"id":"bad\nid"}]}"#)).await;

@@ -87,8 +87,8 @@ export function mcpConfig(command: string): string {
 }
 
 export interface SettingsView {
-  /** False in a build without AI: no AI or MCP control is shown. */
-  ai_available: boolean;
+  /** False in a build without MCP access: no MCP control is shown. */
+  mcp_available: boolean;
   settings: Settings;
   has_key: Record<string, boolean>;
 }

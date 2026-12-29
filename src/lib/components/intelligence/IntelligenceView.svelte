@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Infrastructure Intelligence. Overview works without AI; the assistant appears only once AI is switched on, and a
-  // build without AI has no AI or MCP tab at all.
+  // Infrastructure Intelligence. Overview works without AI; the assistant appears only once AI is switched on, and the
+  // MCP tab only in a build that has MCP access.
   import { onMount } from "svelte";
   import { intelligence, type IntelTab } from "$lib/stores/intelligence.svelte";
   import OverviewTab from "./OverviewTab.svelte";
@@ -11,14 +11,14 @@
   import McpTab from "./McpTab.svelte";
   import ActivityTab from "./ActivityTab.svelte";
 
-  const ai = $derived(intelligence.view?.ai_available ?? false);
   const tabs = $derived<{ id: IntelTab; label: string }[]>([
     { id: "overview", label: "Overview" },
     { id: "timeline", label: "Timeline" },
-    ...(ai && intelligence.settings?.ai_enabled ? [{ id: "assistant" as const, label: "AI Assistant" }] : []),
-    ...(ai ? [{ id: "providers" as const, label: "Providers" }] : []),
+    ...(intelligence.settings?.ai_enabled ? [{ id: "assistant" as const, label: "AI Assistant" }] : []),
+    { id: "providers", label: "Providers" },
     { id: "privacy", label: "Privacy" },
-    ...(ai ? [{ id: "mcp" as const, label: "MCP" }, { id: "activity" as const, label: "Activity" }] : []),
+    ...(intelligence.view?.mcp_available ? [{ id: "mcp" as const, label: "MCP" }] : []),
+    { id: "activity", label: "Activity" },
   ]);
   const tab = $derived(tabs.some((t) => t.id === intelligence.tab) ? intelligence.tab : "overview");
 
@@ -47,8 +47,7 @@
         onkeydown={(e) => onKey(e, i)}>{t.label}</button>
     {/each}
     <span class="ml-auto pb-2 text-xs text-fg-muted" role="status">
-      {#if !ai}Checks stay on this computer
-      {:else if !intelligence.settings?.ai_enabled}AI off: nothing is sent anywhere
+      {#if !intelligence.settings?.ai_enabled}AI off: nothing is sent anywhere
       {:else if intelligence.settings.external_ai_enabled}External AI allowed
       {:else}Local AI only{/if}
     </span>

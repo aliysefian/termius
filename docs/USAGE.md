@@ -1104,14 +1104,14 @@ A service runs inside SSHVault. Saving one does not start it, and nothing starts
 
 GitHub, GitLab and other outside services cannot reach an address on your computer. To receive their webhooks you need a separate, protected way in. **Share through an SSH tunnel** (on a running service) opens the tunnel form with a remote forward filled in. Who can reach the port on the server depends on that server's settings, and the service itself has no login.
 
-## Infrastructure Intelligence
+## Infrastructure Intelligence and AI
 
-The side-rail entry **Insights** (command palette: "Go to Infrastructure Intelligence") checks the SSH hosts you choose with fixed rules and shows which need attention. It is experimental. The results stay on this computer.
+The side-rail entry **Insights** (command palette: "Go to Infrastructure Intelligence") checks the SSH hosts you choose and, if you switch AI on, lets your own provider comment on the result. It is experimental. The AI part has been tried with a real model server on this computer, not yet with the commercial providers.
 
 ### Check your hosts
 
 1. On **Overview**, tick hosts or choose **Select all**.
-2. Choose **Check**. Each host is read once with fixed read-only commands: host figures, and counts of containers and services.
+2. Choose **Check**. Each host is read once with fixed read-only commands: host figures, and counts of containers and services. No AI is involved.
 3. Hosts needing attention come first. Each finding says which limit was crossed and what to look at next.
 
 A first reading can lack a CPU figure; check again. Readings are Linux-only. Limits and scoring are listed in [INFRASTRUCTURE_INTELLIGENCE.md](intelligence/INFRASTRUCTURE_INTELLIGENCE.md).
@@ -1120,9 +1120,20 @@ A first reading can lack a CPU figure; check again. Readings are Linux-only. Lim
 
 **Timeline** lists what changed between saved checks and compares a host with an earlier one. History is kept encrypted for 7 days unless you change it under **Privacy**. To check without pressing anything, choose an interval under **Check the selected hosts in the background** (off by default; only while SSHVault is open and unlocked). **Show on the topology map** colours hosts by health and shows what is reached through each.
 
-### AI and MCP
+### Use AI
 
-Optional AI and MCP access are in development and not part of this version. See the [known limitations](intelligence/KNOWN_LIMITATIONS.md) and the [plan](intelligence/IMPLEMENTATION_PLAN.md).
+1. **Settings → Integrations → AI assistant** (or **Privacy** in Insights): tick **Enable AI**, and for anything but a model server on this computer **Enable external AI**. Both are off by default.
+2. **Providers → Add provider:** type, base URL, API key, model. **Test and list models** saves first and asks the provider for its models. If it has no list, type the model ID.
+3. **AI Assistant** (shown once AI is on): choose a provider and a question, **Review what would be sent**, then **Approve and send**. **Cancel** stops a reply in progress.
+4. **Activity** lists what was sent or refused and the tokens providers reported.
+
+Keys are kept in the system keychain. Under the default **Strict** profile only host status and fired rules are sent; **Infrastructure Health** adds rounded figures. Host names, addresses, credentials, logs and files are never part of a request. Typing your own question needs **Allow free-text questions**, and what you type is sent as written after a check.
+
+Untick **Enable AI** to stop all contact with providers.
+
+If a test says the provider refused access (HTTP 403), your key may be fine: several providers block whole countries or networks. On Linux, saving a key needs a keychain service such as GNOME Keyring or KWallet.
+
+See the [privacy guarantees](intelligence/PRIVACY_GUARANTEES.md), [provider setup](intelligence/AI_PROVIDER_CONFIGURATION.md) and [known limitations](intelligence/KNOWN_LIMITATIONS.md).
 
 ## Port forwarding
 

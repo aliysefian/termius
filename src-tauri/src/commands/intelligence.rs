@@ -28,14 +28,6 @@ pub(super) fn guard(state: &AppState, window: &WebviewWindow) -> ApiResult<()> {
     Ok(state.session.with_vault(|_| Ok(()))?)
 }
 
-/// For every command that exists only for AI. Checked before anything else is read.
-pub(super) fn ai_guard() -> ApiResult<()> {
-    if !crate::intelligence::AI_AVAILABLE {
-        return Err(ApiError::new("ai_unavailable", "AI and MCP access are not part of this version."));
-    }
-    Ok(())
-}
-
 pub(super) fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
@@ -230,8 +222,8 @@ pub fn intel_history_clear(state: State<'_, AppState>, window: WebviewWindow) ->
 
 #[derive(Serialize)]
 pub struct SettingsView {
-    /// False in a build without AI: the window then shows no AI or MCP controls.
-    ai_available: bool,
+    /// False in a build without MCP access: the window then shows no MCP controls.
+    mcp_available: bool,
     settings: Settings,
     /// Whether a key is saved for each provider's current address. Keys never come back to the window.
     has_key: HashMap<Uuid, bool>,
@@ -242,7 +234,7 @@ async fn view(state: &AppState) -> SettingsView {
     let (gateway, providers) = (Arc::clone(&state.intel.gateway), settings.providers.clone());
     // Keychain calls block.
     let has_key = tauri::async_runtime::spawn_blocking(move || providers.iter().map(|p| (p.id, gateway.has_key(p))).collect()).await.unwrap_or_default();
-    SettingsView { ai_available: crate::intelligence::AI_AVAILABLE, settings, has_key }
+    SettingsView { mcp_available: crate::intelligence::MCP_AVAILABLE, settings, has_key }
 }
 
 #[tauri::command]
@@ -314,7 +306,6 @@ pub async fn intel_settings_save(app: AppHandle, state: State<'_, AppState>, win
 /// Write-only: there is no command that reads a key back.
 #[tauri::command]
 pub async fn intel_set_key(state: State<'_, AppState>, window: WebviewWindow, provider_id: Uuid, key: Option<String>) -> ApiResult<SettingsView> {
-    ai_guard()?;
     let key = key.map(Zeroizing::new);
     guard(&state, &window)?;
     let settings = state.intel.settings();
@@ -333,7 +324,6 @@ pub async fn intel_set_key(state: State<'_, AppState>, window: WebviewWindow, pr
 /// The provider's model list; also the connection test. Carries no data about any host.
 #[tauri::command]
 pub async fn intel_models(state: State<'_, AppState>, window: WebviewWindow, provider_id: Uuid) -> ApiResult<Vec<String>> {
-    ai_guard()?;
     guard(&state, &window)?;
     let started = std::time::Instant::now();
     let result = state.intel.gateway.list_models(&state.intel.settings(), provider_id).await;
@@ -371,7 +361,6 @@ fn identities(state: &AppState) -> ApiResult<Vec<String>> {
 /// Check and build a request and show it. Nothing is sent.
 #[tauri::command]
 pub fn intel_prepare(state: State<'_, AppState>, window: WebviewWindow, provider_id: Uuid, host_ids: Vec<Uuid>, question: Question) -> ApiResult<Preview> {
-    ai_guard()?;
     guard(&state, &window)?;
     let names = identities(&state)?;
     let hosts: Vec<(Uuid, HostFacts)> = {
@@ -391,7 +380,6 @@ pub fn intel_prepare(state: State<'_, AppState>, window: WebviewWindow, provider
 /// Send what `intel_prepare` showed, by id. `on_text` receives the answer as it arrives.
 #[tauri::command]
 pub async fn intel_send(state: State<'_, AppState>, window: WebviewWindow, id: Uuid, approved: bool, on_text: Channel<String>) -> ApiResult<Answer> {
-    ai_guard()?;
     guard(&state, &window)?;
     let settings = state.intel.settings();
     let midnight = now_ms() / 86_400_000 * 86_400_000;

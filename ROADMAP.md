@@ -11,8 +11,8 @@ the background.
 ## Infrastructure intelligence
 
 - [x] **Local health rules** over hosts you choose to check, with no AI needed.
-- [ ] **Optional AI with your own provider**: built (a reviewable request without names, addresses or secrets), held back from releases.
-- [ ] **Try real providers, keychains, Windows and macOS**, and have the boundary reviewed, before releasing AI and MCP.
+- [x] **Optional AI with your own provider**, off by default: a reviewable request without names, addresses or secrets.
+- [ ] **Try commercial providers and Sub2API with real keys**, and have the boundary independently reviewed, before calling it stable.
 - [x] **History, service and container checks, topology health** and a timeline.
 - [ ] **Read-only MCP** on Linux: built (sandboxed adapter, per-session approval), held back from releases.
 - [ ] **TLS, database and backup checks**; AI tool calls; MCP on Windows and macOS.

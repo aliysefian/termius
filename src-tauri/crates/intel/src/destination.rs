@@ -81,7 +81,8 @@ impl Destination {
 
     pub fn models_url(&self) -> String {
         match self.mode {
-            ApiMode::Gemini => format!("{}/v1beta/models", self.root),
+            // The default page holds only 50 models.
+            ApiMode::Gemini => format!("{}/v1beta/models?pageSize=1000", self.root),
             _ => format!("{}/v1/models", self.root),
         }
     }

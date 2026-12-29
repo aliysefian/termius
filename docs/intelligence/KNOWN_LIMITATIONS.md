@@ -1,8 +1,8 @@
 # Known limitations
 
-> **Not in released versions.** AI and MCP are held back until they have been tried against real providers and clients and independently reviewed. They exist only in builds made with `--features ai-preview`; elsewhere the switches are absent and the commands refuse.
-
-- Adapters are tested against mock servers only. The Anthropic and Gemini formats were written without re-reading their current documentation (it could not be fetched); try them before relying on them.
+- No commercial provider and no Sub2API instance has been tried with a real key. The OpenAI-compatible and Anthropic formats were run against a real llama.cpp server; Gemini only against a mock. All three were checked against the official SDKs.
+- Anthropic requests use API version `2023-06-01`, which gateways know; the newest SDK uses `2026-10-21`.
+- On Linux without a keychain service (GNOME Keyring, KWallet) a provider key cannot be saved, so only servers on this computer that need no key work.
 - No Azure OpenAI adapter.
 - "Test" lists models. A provider with no model list reports a failure although requests may work; type the model ID by hand.
 - Plain HTTP works only to this computer, so a Sub2API or Ollama on your LAN needs HTTPS or an SSH tunnel (which SSHVault can provide).
@@ -15,7 +15,7 @@
 - Containers: Docker and Podman only (no Kubernetes); only what the login user may see. Services: systemd system units only.
 - No TLS, database, backup or network-health collection.
 - History compares consecutive checks: what happened between two is not seen.
-- MCP: Linux 6.7+ only; not tried with a real MCP client; no notification outside the MCP tab when a client is waiting.
-- Token budget counts only reported usage.
+- MCP is not in released versions (`--features mcp-preview`): Linux 6.7+ only; not tried with a real MCP client; no notification outside the MCP tab when a client is waiting.
+- Token budget counts only reported usage. A custom provider that streams may report none.
 - English only, apart from the rail label.
 - See `PRIVACY_GUARANTEES.md` and `CROSS_PLATFORM_SECURITY.md`.

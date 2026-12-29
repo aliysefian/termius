@@ -19,10 +19,9 @@ name = "sshvault_lib"
 crate-type = ["rlib"]
 
 [features]
-# The optional AI assistant and the MCP access for external AI clients. Off in every released build until both have
-# been tried against real providers and clients and independently reviewed (docs/intelligence/IMPLEMENTATION_PLAN.md).
-# To work on them: `pnpm tauri dev --features ai-preview`.
-ai-preview = []
+# MCP access for external AI clients. Absent from every released build until it has been tried with real clients and
+# independently reviewed (docs/intelligence/IMPLEMENTATION_PLAN.md). To work on it: `pnpm tauri dev --features mcp-preview`.
+mcp-preview = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

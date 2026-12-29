@@ -13,7 +13,7 @@
 
   function blank(): Profile {
     const p = PROVIDERS[0];
-    return { id: crypto.randomUUID(), name: "My Sub2API", kind: p.kind, api_mode: p.mode, base_url: p.url, model: "", timeout_secs: 90, max_response_tokens: 1500, streaming: true, enabled: true, reviewed: false };
+    return { id: crypto.randomUUID(), name: "My Sub2API", kind: p.kind, api_mode: p.mode, base_url: p.url, model: "", timeout_secs: 90, max_response_tokens: 4000, streaming: true, enabled: true, reviewed: false };
   }
   function edit(p: Profile) {
     draft = { ...p };

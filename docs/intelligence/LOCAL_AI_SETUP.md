@@ -1,7 +1,5 @@
 # Local AI
 
-> **Not in released versions.** AI and MCP are held back until they have been tried against real providers and clients and independently reviewed. They exist only in builds made with `--features ai-preview`; elsewhere the switches are absent and the commands refuse.
-
 | Server | Default base URL |
 |---|---|
 | Ollama | `http://127.0.0.1:11434` |

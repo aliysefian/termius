@@ -1,8 +1,6 @@
 # AI providers
 
-> **Not in released versions.** AI and MCP are held back until they have been tried against real providers and clients and independently reviewed. They exist only in builds made with `--features ai-preview`; elsewhere the switches are absent and the commands refuse.
-
-1. **Insights → Privacy:** tick *Enable AI*; for anything but a model server on this computer also *Enable external AI*.
+1. **Settings → Integrations → AI assistant**, or **Insights → Privacy:** tick *Enable AI*; for anything but a model server on this computer also *Enable external AI*.
 2. **Providers → Add provider:** type, base URL, API key, model. *Test and list models* saves first.
 3. **Overview:** check hosts. **AI Assistant:** choose a question, *Review what would be sent*, *Approve and send*.
 
@@ -17,4 +15,14 @@ To switch AI off, untick *Enable AI*. This cancels anything running. Local healt
 | Gemini | Gemini | yes | yes | yes |
 | Azure OpenAI | not supported | | | |
 
-"Yes" means implemented and tested against mocks. Tool calling is never used. **Anthropic:** base URL `https://api.anthropic.com`. **Gemini:** `https://generativelanguage.googleapis.com`.
+"Yes" means implemented and tested against mocks; the OpenAI-compatible and Anthropic formats were also run against a real llama.cpp server. Token counts are requested from every type except Mistral, which sends them anyway, and custom. Tool calling is never used. **Anthropic:** base URL `https://api.anthropic.com`. **Gemini:** `https://generativelanguage.googleapis.com`.
+
+## If the test fails
+
+| Message | Meaning |
+|---|---|
+| rejected the API key | HTTP 401. Check the key. |
+| refused access (HTTP 403) | The key lacks permission, or the provider blocks your network or country. Anthropic, Gemini, Groq and OpenRouter answer like this before looking at the key. |
+| does not know that model or endpoint | HTTP 404. Check the base URL, or type the model ID if there is no model list. |
+| reached the answer limit before writing any answer | A model that thinks first used up the limit. Raise *Maximum answer tokens*. |
+| could not connect | Wrong address, no network, or a certificate that is not trusted. |
