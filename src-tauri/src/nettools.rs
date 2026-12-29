@@ -555,7 +555,15 @@ mod tests {
         assert_eq!(ok.connected_to.as_deref(), Some(format!("127.0.0.1:{port}").as_str()));
         assert!(ok.error.is_none() && ok.connect_ms.is_some());
         drop(l);
-        let closed = tcp_check("127.0.0.1", port, Duration::from_secs(3)).await.unwrap();
+        let mut closed = tcp_check("127.0.0.1", port, Duration::from_secs(3)).await.unwrap();
+        // A process another test is starting can hold a copy of the closed port for a moment.
+        for _ in 0..20 {
+            if closed.error.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            closed = tcp_check("127.0.0.1", port, Duration::from_secs(3)).await.unwrap();
+        }
         assert!(closed.connected_to.is_none() && closed.error.is_some(), "{closed:?}");
     }
 

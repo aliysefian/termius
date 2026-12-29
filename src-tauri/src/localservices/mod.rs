@@ -23,6 +23,18 @@ const MAX_ENTRIES: usize = 500;
 const DEFAULT_HISTORY: u32 = 100;
 const MAX_RESPONSE_BODY: usize = 4096;
 
+/// Listen on `addr`. A program this app starts at the moment a service stops holds a copy of its port until it is
+/// running, so a port "in use" is tried again for a quarter of a second before it is believed.
+async fn bind(addr: SocketAddr) -> std::io::Result<TcpListener> {
+    for _ in 0..5 {
+        match TcpListener::bind(addr).await {
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => tokio::time::sleep(Duration::from_millis(50)).await,
+            done => return done,
+        }
+    }
+    TcpListener::bind(addr).await
+}
+
 fn default_true() -> bool {
     true
 }
@@ -394,7 +406,7 @@ impl ServiceManager {
         };
         let shared = Shared::new(history);
         let ip = loopback_ip(&def.bind_address).ok_or_else(|| fail(self, "That address isn't this computer's.".into()))?;
-        let listener = match TcpListener::bind(SocketAddr::new(ip, def.port)).await {
+        let listener = match bind(SocketAddr::new(ip, def.port)).await {
             Ok(l) => l,
             Err(e) => return Err(fail(self, bind_text(&e, ip, def.port))),
         };

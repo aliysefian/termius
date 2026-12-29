@@ -140,6 +140,20 @@ async fn start_stop_can_be_repeated_on_the_same_port() {
 }
 
 #[tokio::test]
+async fn a_port_that_is_freed_a_moment_later_can_still_be_used() {
+    let held = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = held.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        drop(held);
+    });
+    let (mgr, id, dir) = (Arc::new(ServiceManager::new()), Uuid::new_v4(), tmp("freed"));
+    mgr.start(id, LocalServiceDef { port, ..files_def(&dir) }, Arc::new(Quiet)).await.unwrap();
+    assert!(mgr.is_running(id));
+    mgr.stop_and_wait(id, Duration::from_secs(5)).await;
+}
+
+#[tokio::test]
 async fn a_second_start_and_a_port_conflict_are_refused_with_a_reason() {
     let mgr = Arc::new(ServiceManager::new());
     let dir = tmp("conflict");

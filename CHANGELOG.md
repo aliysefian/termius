@@ -7,6 +7,7 @@ View changelog**.
 ## Unreleased
 
 - **New:** **Sudo password**. A saved SSH host can offer to fill the password when `sudo` asks for it: one click or **Ctrl+Shift+Y** sends it once, and nothing is sent by itself. It is off by default: turn it on under **Settings → Connections → Sudo passwords**, then set it per host under **Connection → Sudo password**, using the login password, a separate password or a Keychain password. The first fill asks for the master password, and nothing is sent unless the server confirms that `sudo` is really waiting in that terminal and hides what is typed. Older versions of SSHVault ignore the setting; saving the host in one drops it, which leaves it off.
+- **Fixed:** restarting a local service could fail with "port in use" if SSHVault started another program at that moment.
 
 ## 0.69.0 - 2026-12-29
 
