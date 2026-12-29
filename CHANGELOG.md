@@ -4,7 +4,9 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
-## Unreleased
+## 0.69.0 - 2026-12-29
+
+The 0.68.0 installers were never published, so its changes, listed below, arrive with this release too.
 
 - **New (experimental):** **Insights**, a side-rail page that checks the SSH hosts you choose and flags full disks, memory, CPU and load pressure, hot CPUs, unhealthy containers, failed services, fast-growing disks and hosts that could not be read, with what to look at next. It needs no AI. Checks run when you ask, or in the background if you switch that on.
 - **New (experimental):** encrypted check history with a **Timeline**, and health and "what is reached through this host" on the **Topology** map.
