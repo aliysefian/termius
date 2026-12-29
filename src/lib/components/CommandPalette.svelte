@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    Activity, Boxes, Network, Search, Container, Database, FileOutput, History, Keyboard, SquareTerminal, ArrowLeftRight, ServerCog, Code, FileInput, FolderSync, KeyRound, Lock, Play, Plus, Server, Settings, ShieldAlert, SquareSplitHorizontal, SquareSplitVertical, Zap,
+    Activity, Boxes, BrainCircuit, Network, Search, Container, Database, FileOutput, History, Keyboard, SquareTerminal, ArrowLeftRight, ServerCog, Code, FileInput, FolderSync, KeyRound, Lock, Play, Plus, Server, Settings, ShieldAlert, SquareSplitHorizontal, SquareSplitVertical, Zap,
       Wrench, ListChecks, HeartPulse,
     Ship,
 } from "lucide-svelte";
@@ -240,6 +240,7 @@
       ["Go to Tunnels", ArrowLeftRight, () => { ui.toolsTab = "tunnels"; ui.view = "forwarding"; }],
       ["Go to Network Diagnostics (TCP, DNS, HTTP and TLS checks)", Network, () => { ui.toolsTab = "diagnostics"; ui.view = "forwarding"; }],
       ["Go to Local Services (file server, webhook receiver)", Boxes, () => { ui.toolsTab = "services"; ui.view = "forwarding"; }],
+      ["Go to Infrastructure Intelligence (host health, optional AI)", BrainCircuit, go("intelligence")],
       ["Go to Snippets", Code, go("snippets")],
       ["Go to Known Hosts", Settings, go("knownhosts")],
       ["Go to Vault (backups, recovery, integrity)", Lock, go("vault")],

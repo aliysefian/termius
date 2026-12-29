@@ -8,6 +8,15 @@ Also fixed along the way: switching terminal tabs used to unmount the other
 tabs' terminals and drop their SSH sessions. All tabs now stay connected in
 the background.
 
+## Infrastructure intelligence
+
+- [x] **Local health rules** over hosts you choose to check, with no AI needed.
+- [x] **Optional AI with your own provider**, off by default: a reviewable request without names, addresses or secrets.
+- [ ] **Try commercial providers and Sub2API with real keys**, and have the boundary independently reviewed, before calling it stable.
+- [x] **History, service and container checks, topology health** and a timeline.
+- [ ] **Read-only MCP** on Linux: built (sandboxed adapter, per-session approval), held back from releases.
+- [ ] **TLS, database and backup checks**; AI tool calls; MCP on Windows and macOS.
+
 ## Security
 
 - [x] **Keep identity secrets out of the webview by default.** Lists and live

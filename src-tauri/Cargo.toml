@@ -6,16 +6,30 @@ authors = ["Ali Yousefian"]
 license = "MIT"
 edition = "2021"
 
+[workspace]
+members = ["crates/intel", "crates/mcp"]
+# `cargo test` and `cargo clippy` here cover all three.
+default-members = [".", "crates/intel", "crates/mcp"]
+exclude = ["vendor"]
+
 [lib]
 name = "sshvault_lib"
 # Only the desktop binary links this. "staticlib" and "cdylib" exist for
 # iOS/Android builds and would each add a full copy of every dependency.
 crate-type = ["rlib"]
 
+[features]
+# MCP access for external AI clients. Absent from every released build until it has been tried with real clients and
+# independently reviewed (docs/intelligence/IMPLEMENTATION_PLAN.md). To work on it: `pnpm tauri dev --features mcp-preview`.
+mcp-preview = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Infrastructure intelligence and the AI boundary. It does not depend on this crate, so it cannot reach the vault.
+sshvault-mcp = { path = "crates/mcp" }
+sshvault-intel = { path = "crates/intel" }
 encoding_rs = "0.8"
 des = "0.9"
 # Reading the passwords MobaXterm saves (AES, already in the build through russh).

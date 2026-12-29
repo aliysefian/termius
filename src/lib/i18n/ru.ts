@@ -8,6 +8,7 @@ export const ru: Partial<Record<Key, string>> = {
   "rail.favorites": "Избранное",
   "rail.fleetlist": "Парк",
   "rail.infra": "Инфраструктура",
+  "rail.intelligence": "Аналитика",
   "rail.snippets": "Сниппеты",
   "rail.sftp": "Файлы",
   "rail.forwarding": "Туннели",

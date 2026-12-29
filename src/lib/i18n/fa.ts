@@ -8,6 +8,7 @@ export const fa: Partial<Record<Key, string>> = {
   "rail.favorites": "علاقه‌مندی‌ها",
   "rail.fleetlist": "ناوگان",
   "rail.infra": "زیرساخت",
+  "rail.intelligence": "بینش‌ها",
   "rail.snippets": "قطعه‌کدها",
   "rail.sftp": "فایل‌ها",
   "rail.forwarding": "تونل‌ها",

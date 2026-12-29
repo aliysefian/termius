@@ -1,0 +1,32 @@
+---
+title: "Databases"
+description: "Browse and query databases, directly or through a saved SSH host."
+section: "Work"
+order: 12
+---
+
+**Databases** in the side rail browses and queries MySQL, MariaDB, PostgreSQL, SQL Server, Oracle, rqlite, Redis, MongoDB and Elasticsearch or OpenSearch.
+
+[Watch the interactive tutorial](/tutorials/databases).
+
+## Add a connection
+
+1. Press **+** and enter a name, server, port, user and password.
+2. To go through SSH, pick one of your saved hosts. The server address is then the one **that host** sees, often `127.0.0.1`, and the database port never has to be open to your computer. The host needs a saved identity.
+3. **Test connection**, then save. The password is stored encrypted in the vault.
+
+TLS with the certificate checked is the default. "Don't verify" encrypts but accepts any certificate, and "None" is marked unencrypted.
+
+## Browse and query
+
+- Open a connection to see its schemas and tables. Nothing is read until you open it, and a row count marked **≈** is the server's estimate.
+- In a query tab, **Ctrl+Enter** runs the selection or the statement under the cursor. **Ctrl+Shift+Enter** runs the whole script. **Ctrl+S** saves the query.
+- **Stop** cancels a running query, and **Explain** shows the plan without running it (which of these an engine supports varies).
+- Risky statements, such as a DELETE with no WHERE, ask first. On a production connection you also type its name.
+- On PostgreSQL and MySQL or MariaDB, edit cells, add or remove rows, then **Review and save…** to see the exact statements first.
+
+<Callout type="warning">
+
+A read-only connection guards against accidents only: a statement can switch the mode off. For a hard limit, use a database account that can only read.
+
+</Callout>

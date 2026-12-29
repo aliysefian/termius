@@ -32,6 +32,9 @@ use crate::vault::{Collection, Record, VaultError};
 pub mod containers;
 pub use containers::*;
 pub mod databases;
+
+pub mod intelligence;
+pub mod intelligence_mcp;
 pub use databases::*;
 pub mod forwarding;
 pub use forwarding::*;
@@ -167,6 +170,8 @@ pub struct AppState {
     pub alerting: Arc<crate::monitoring::engine::Engine>,
     /// Holds the per-minute limit for alerts sent on request (File Integrity), apart from the engine's own.
     pub alert_dispatch: crate::monitoring::notify::Dispatcher,
+    /// Infrastructure intelligence and AI: settings, provider gateway and what was collected. Cleared on lock.
+    pub intel: crate::intelligence::Intelligence,
     /// How the monitoring engine and the host metrics log in to hosts: one connection per host, shared by both.
     pub alert_host: Arc<alerting::AlertHost>,
     /// Host readings (CPU, memory, disks, network...) shared by every view, taken over `alert_host`.
@@ -583,6 +588,7 @@ pub fn set_vault_path(state: State<'_, AppState>, path: String) -> ApiResult<Vau
     if !path.is_absolute() {
         return Err(ApiError::new("invalid_path", "vault path must be absolute"));
     }
+    state.intel.lock();
     state.session.lock();
     let mut cfg = AppConfig::load(&state.config_dir)?;
     if cfg.vault_path.as_ref() != Some(&path) {
@@ -825,6 +831,8 @@ pub async fn close_everything(state: &AppState) {
     state.kube.close_all().await;
     // The monitoring engine first: it logs in through `monitors` and must not reopen what is about to be closed.
     state.alerting.stop();
+    // Any AI request is cancelled first; host references and collected figures go with the lock.
+    state.intel.lock();
     // What was read from hosts is forgotten with the lock, and nothing is read until the vault is open again.
     state.hostmetrics.clear();
     // Pane text and session lists are forgotten with the lock, and nothing keeps polling.
@@ -850,6 +858,9 @@ pub async fn lock_everything(state: &AppState) -> ApiResult<VaultStatus> {
     state.idle.reset();
     close_everything(state).await;
     state.session.lock();
+    // Again, now that nothing can be read: while the above was waiting, the background tick still saw an open vault and
+    // may have reopened the MCP listener or kept a new reading.
+    state.intel.lock();
     let mut cfg = AppConfig::load(&state.config_dir)?;
     // A locked vault that opens itself from the device key isn't locked: forget the key too, unless the person chose
     // to keep it. The lock has happened either way, so a keychain that refuses is not an error here.
@@ -3123,6 +3134,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         monitors,
         alerting: Arc::new(crate::monitoring::engine::Engine::new()),
         alert_dispatch: crate::monitoring::notify::Dispatcher::default(),
+        intel: crate::intelligence::Intelligence::new(&config_dir),
         alert_host: Arc::clone(&alert_host),
         hostmetrics: Arc::new(crate::hostmetrics::manager::HostMetricsManager::new(
             Arc::clone(&alert_host),
@@ -3173,5 +3185,17 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     });
     // The tray icon that keeps the app running when its window is closed (none where the system has no tray).
     tray::install(app);
+    // Background health checks, off unless switched on: a tick that does nothing until there is something due.
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let mut last = None;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            if let Some(state) = handle.try_state::<AppState>() {
+                intelligence_mcp::sync(&handle, &state);
+                intelligence::background(&state, &mut last).await;
+            }
+        }
+    });
     Ok(())
 }

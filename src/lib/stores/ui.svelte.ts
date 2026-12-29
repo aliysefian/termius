@@ -27,6 +27,7 @@ export type View =
   | "fleetlist"
   | "topology"
   | "infra"
+  | "intelligence"
   | "ops"
   | "tmux"
   | "monitoring"
@@ -41,7 +42,7 @@ export type View =
 export type ToolsTab = "tunnels" | "diagnostics" | "services";
 
 /** Views that fill the window instead of sitting beside the terminals. */
-export const PAGE_VIEWS: View[] = ["dashboard", "groups", "keys", "knownhosts", "vault", "security-review", "fleet", "infra", "topology", "ops", "tmux", "monitoring", "runbooks", "databases", "containers", "kubernetes", "settings", "changelog", "forwarding"];
+export const PAGE_VIEWS: View[] = ["dashboard", "groups", "keys", "knownhosts", "vault", "security-review", "fleet", "infra", "intelligence", "topology", "ops", "tmux", "monitoring", "runbooks", "databases", "containers", "kubernetes", "settings", "changelog", "forwarding"];
 
 /** What a pane connects to: a saved host, or an unsaved quick connection. */
 export type PaneTarget =

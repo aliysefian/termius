@@ -1104,6 +1104,37 @@ A service runs inside SSHVault. Saving one does not start it, and nothing starts
 
 GitHub, GitLab and other outside services cannot reach an address on your computer. To receive their webhooks you need a separate, protected way in. **Share through an SSH tunnel** (on a running service) opens the tunnel form with a remote forward filled in. Who can reach the port on the server depends on that server's settings, and the service itself has no login.
 
+## Infrastructure Intelligence and AI
+
+The side-rail entry **Insights** (command palette: "Go to Infrastructure Intelligence") checks the SSH hosts you choose and, if you switch AI on, lets your own provider comment on the result. It is experimental. The AI part has been tried with a real model server on this computer, not yet with the commercial providers.
+
+### Check your hosts
+
+1. On **Overview**, tick hosts or choose **Select all**.
+2. Choose **Check**. Each host is read once with fixed read-only commands: host figures, and counts of containers and services. No AI is involved.
+3. Hosts needing attention come first. Each finding says which limit was crossed and what to look at next.
+
+A first reading can lack a CPU figure; check again. Readings are Linux-only. Limits and scoring are listed in [INFRASTRUCTURE_INTELLIGENCE.md](intelligence/INFRASTRUCTURE_INTELLIGENCE.md).
+
+### Over time and on the map
+
+**Timeline** lists what changed between saved checks and compares a host with an earlier one. History is kept encrypted for 7 days unless you change it under **Privacy**. To check without pressing anything, choose an interval under **Check the selected hosts in the background** (off by default; only while SSHVault is open and unlocked). **Show on the topology map** colours hosts by health and shows what is reached through each.
+
+### Use AI
+
+1. **Settings → Integrations → AI assistant** (or **Privacy** in Insights): tick **Enable AI**, and for anything but a model server on this computer **Enable external AI**. Both are off by default.
+2. **Providers → Add provider:** type, base URL, API key, model. **Test and list models** saves first and asks the provider for its models. If it has no list, type the model ID.
+3. **AI Assistant** (shown once AI is on): choose a provider and a question, **Review what would be sent**, then **Approve and send**. **Cancel** stops a reply in progress.
+4. **Activity** lists what was sent or refused and the tokens providers reported.
+
+Keys are kept in the system keychain. Under the default **Strict** profile only host status and fired rules are sent; **Infrastructure Health** adds rounded figures. Host names, addresses, credentials, logs and files are never part of a request. Typing your own question needs **Allow free-text questions**, and what you type is sent as written after a check.
+
+Untick **Enable AI** to stop all contact with providers.
+
+If a test says the provider refused access (HTTP 403), your key may be fine: several providers block whole countries or networks. On Linux, saving a key needs a keychain service such as GNOME Keyring or KWallet.
+
+See the [privacy guarantees](intelligence/PRIVACY_GUARANTEES.md), [provider setup](intelligence/AI_PROVIDER_CONFIGURATION.md) and [known limitations](intelligence/KNOWN_LIMITATIONS.md).
+
 ## Port forwarding
 
 Open the **Tunnels** page. It lists every tunnel with its type, port mapping, host, state and uptime, and the cards at the top count how many are active, stopped and failed. Click a tunnel to see its details beside the list: an **Overview** (state, a picture of the mapping, the route through any bastion, connection health), a **Configuration** tab to edit it, and a **Logs** tab with what the tunnel did (secrets are removed). **Create Tunnel** walks through the type, the details and a review; creating and starting are separate. Tick tunnels to start, stop or delete several at once. **Open SSH Terminal** (in a tunnel's menu) opens a terminal to its host without touching the tunnel: tunnels and terminals are separate connections, so closing one never stops the other. A tunnel that loses its SSH connection is shown as **Failed** with the reason; it doesn't reconnect by itself, so start it again. **Import / Export** moves tunnel definitions (host names and forwarding, no credentials) between computers.

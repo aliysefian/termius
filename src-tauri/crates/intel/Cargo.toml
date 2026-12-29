@@ -1,0 +1,26 @@
+[package]
+name = "sshvault-intel"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "SSHVault's infrastructure intelligence: safe data contracts, rules, privacy gateway and AI providers"
+
+# This crate is the boundary between infrastructure data and anything AI. It must never depend on the application crate
+# (vault, keychain, SSH, databases) or on any credential store: `tests/isolation.rs` fails the build if it does.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+rand = "0.8"
+sha2 = "0.10"
+zeroize = { version = "1", features = ["derive", "serde"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }

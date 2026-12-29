@@ -878,7 +878,8 @@ export function auditHost(stdout: string): AuditReport {
         const f = l.split("|");
         let bindings: Record<string, { HostIp?: string; HostPort?: string }[] | null> = {};
         try {
-          bindings = JSON.parse(f[5] || "{}") as typeof bindings;
+          // Docker prints "null" for a container with no port map.
+          bindings = (JSON.parse(f[5] || "{}") as typeof bindings | null) ?? {};
         } catch {
           /* ignore */
         }

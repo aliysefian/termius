@@ -8,6 +8,7 @@ export const de: Partial<Record<Key, string>> = {
   "rail.favorites": "Favoriten",
   "rail.fleetlist": "Flotte",
   "rail.infra": "Infrastruktur",
+  "rail.intelligence": "Einblicke",
   "rail.snippets": "Snippets",
   "rail.sftp": "Dateien",
   "rail.forwarding": "Tunnel",

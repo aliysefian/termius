@@ -29,6 +29,9 @@ pub mod diagnose;
 pub mod exportfile;
 pub mod fileedit;
 pub mod idle;
+pub mod intel_mcp;
+pub mod intel_workloads;
+pub mod intelligence;
 pub mod csvimport;
 pub mod db;
 pub mod display;
@@ -445,6 +448,23 @@ pub fn run() {
             commands::localservices::local_service_activity,
             commands::localservices::local_service_entry,
             commands::localservices::local_service_clear,
+            commands::intelligence::intel_reports,
+            commands::intelligence::intel_timeline,
+            commands::intelligence::intel_compare,
+            commands::intelligence::intel_history_clear,
+            commands::intelligence::intel_collect,
+            commands::intelligence::intel_settings,
+            commands::intelligence::intel_settings_save,
+            commands::intelligence::intel_set_key,
+            commands::intelligence::intel_models,
+            commands::intelligence::intel_prepare,
+            commands::intelligence::intel_send,
+            commands::intelligence::intel_cancel,
+            commands::intelligence::intel_audit,
+            commands::intelligence::intel_audit_clear,
+            commands::intelligence_mcp::intel_mcp_status,
+            commands::intelligence_mcp::intel_mcp_approve,
+            commands::intelligence_mcp::intel_mcp_revoke,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

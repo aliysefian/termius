@@ -38,6 +38,23 @@ export const faqGroups: FaqGroup[] = [
     ],
   },
   {
+    title: "How do I…",
+    items: [
+      { q: "How do I check a port, DNS record or certificate?", a: "Open Tunnels, then Network Diagnostics, pick the tool and choose Run test.", doc: { slug: "network-tools", label: "Network tools" } },
+      { q: "How do I reach a database that is not open to my computer?", a: "In the connection form, pick a saved SSH host. Enter the server address as that host sees it.", doc: { slug: "databases", label: "Databases" } },
+      { q: "How do I manage containers on a server?", a: "Open Containers and choose the host. Nothing is installed on it.", doc: { slug: "containers", label: "Containers" } },
+      { q: "How do I run the same steps on several hosts?", a: "Open Runbooks, start from a template, pick the hosts, preview the plan and choose Run now.", doc: { slug: "runbooks", label: "Runbooks" } },
+    ],
+  },
+  {
+    title: "Insights and AI",
+    items: [
+      { q: "Does SSHVault need AI?", a: "No. AI is off by default, and the host checks under Insights work without it. You switch it on under Settings, Integrations.", doc: { slug: "intelligence", label: "Insights and optional AI" } },
+      { q: "What does the AI provider receive?", a: "A summary you can read before it is sent: random references for hosts, their status, which rules fired and, if you choose it, rounded CPU, memory, disk and load figures. A question you type yourself is sent as written, after a check for secrets.", doc: { slug: "intelligence", label: "What is shared", hash: "what-is-shared" } },
+      { q: "Can the AI run commands on my servers?", a: "No. A provider receives text and answers with text, with no tools.", doc: { slug: "intelligence", label: "Insights and optional AI" } },
+    ],
+  },
+  {
     title: "Connections and terminals",
     items: [
       { q: "The terminal says the host key changed.", a: "The server presented a different key from the one trusted before. If you expected that (a reinstalled server), compare fingerprints and replace the key. If you did not, do not connect.", doc: { slug: "troubleshooting", label: "Troubleshooting" } },
