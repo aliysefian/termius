@@ -330,6 +330,17 @@ pub struct Route {
     pub first_hop_proxy: Option<crate::models::ProxySpec>,
 }
 
+impl Route {
+    /// See [`Target::route`](crate::ssh::Target).
+    pub(crate) fn places(&self) -> Vec<String> {
+        let hosts = std::iter::once(&self.target).chain(self.jumps.iter().rev());
+        hosts
+            .map(|s| crate::ssh::place(&s.hostname, s.port))
+            .chain(self.first_hop_proxy.as_ref().map(crate::ssh::proxy_place))
+            .collect()
+    }
+}
+
 pub fn route_of(vault: &Vault, host_id: Uuid) -> std::result::Result<Route, ResolveError> {
     let stop = |h: &Host| RouteStop { label: h.label.clone(), hostname: h.hostname.clone(), port: h.port, legacy_algorithms: h.legacy_algorithms };
     let host = load_host(vault, host_id)?;

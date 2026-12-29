@@ -158,6 +158,7 @@ pub async fn ssh_connect_adhoc(
         },
         cols: cols.max(2),
         rows: rows.max(1),
+        sudo: None,
     };
     let sink = Arc::new(PaneSink {
         app,

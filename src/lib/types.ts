@@ -71,6 +71,40 @@ export type HostCredentials =
   | { mode: "identity"; identity_id: Uuid }
   | { mode: "inline"; username: string; auth: InlineAuth; save_to_keychain: string | null };
 
+/** Offering a saved password when sudo asks for one in this host's terminal. Absent means off. */
+export interface SudoFill {
+  /** "ask": offer it, and send it only when the person accepts. Anything else counts as off. */
+  mode: string;
+  /** The password credential to use; absent means the login's own password. */
+  identity_id?: Uuid;
+}
+
+/** What the host form says about the sudo password. An empty `password` keeps the stored one. */
+export type SudoCredentials =
+  | { mode: "keep" }
+  | { mode: "off" }
+  | { mode: "login" }
+  | { mode: "identity"; identity_id: Uuid }
+  | { mode: "password"; password: string | null };
+
+/** A sudo prompt that is on screen now and may be answered once. */
+export interface SudoOffer {
+  id: number;
+  /** The account the prompt names; sudo-rs names none. */
+  user: string | null;
+  /** The account the session logged in as, whose password would be sent. */
+  login: string;
+  /** sudo asked again right after a fill, so the saved password is probably wrong. */
+  repeat: boolean;
+}
+
+export interface SudoOfferEvent {
+  pane_id: string;
+  /** The window the backend addressed this to (see `forMe`). */
+  window: string;
+  offer: SudoOffer | null;
+}
+
 export interface TerminalProfile {
   /** Id of a built-in or imported terminal theme. */
   theme?: string;
@@ -90,6 +124,8 @@ export interface ServerLink {
 
 export interface Host {
   label: string;
+  /** Offer a saved password when sudo asks for one. */
+  sudo?: SudoFill;
   /** Set when the person grouped this connection under a server. Presentation only: connecting never reads it. */
   server?: ServerLink;
   hostname: string;
@@ -502,6 +538,11 @@ export interface SystemAgentStatus {
 
 /** Answering a server's "Verification code" prompt from an identity's saved secret. Off until switched on. */
 export interface TotpStatus {
+  enabled: boolean;
+}
+
+/** Offering saved sudo passwords on this computer. Off until switched on; each host is then set up on its own. */
+export interface SudoFillStatus {
   enabled: boolean;
 }
 

@@ -25,6 +25,11 @@ pub struct IntegrityReport {
 /// Reference fields: (collection holding the field, JSON pointer, target).
 const REFERENCES: &[(Collection, &str, Collection)] = &[
     (Collection::Hosts, "/identity_id", Collection::Identities),
+    (
+        Collection::Hosts,
+        "/sudo/identity_id",
+        Collection::Identities,
+    ),
     (Collection::Hosts, "/jump_host_id", Collection::Hosts),
     (Collection::Hosts, "/proxy_id", Collection::Proxies),
     (Collection::Identities, "/auth/key_id", Collection::Keys),
@@ -158,5 +163,43 @@ impl Vault {
 
         r.ok = r.errors.is_empty();
         r
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{Host, SudoFill};
+
+    #[test]
+    fn a_sudo_credential_that_is_gone_is_reported() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let v = Vault::create(
+            dir.path().join("v"),
+            b"pw",
+            crate::vault::testutil::opts(false),
+            crate::vault::DeviceInfo::new("t"),
+        )
+        .unwrap()
+        .0;
+        let host = Host {
+            label: "web".into(),
+            hostname: "h".into(),
+            sudo: Some(SudoFill {
+                mode: "ask".into(),
+                identity_id: Some(Uuid::new_v4()),
+            }),
+            ..Default::default()
+        };
+        v.insert(Collection::Hosts, &host).unwrap();
+        let report = v.verify_integrity();
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.contains("/sudo/identity_id")),
+            "{:?}",
+            report.warnings
+        );
     }
 }

@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import TerminalPane from "$lib/components/TerminalPane.svelte";
+  import MasterPasswordPrompt from "$lib/components/MasterPasswordPrompt.svelte";
   import Spinner from "$lib/components/Spinner.svelte";
   import { MAIN_WINDOW, terminals, type WindowInfo } from "$lib/detach";
   import { STATUS_DOT, ui } from "$lib/stores/ui.svelte";
@@ -133,6 +134,9 @@
     </div>
   {/if}
 </div>
+
+<!-- Filling a sudo password can ask for it here too. -->
+<MasterPasswordPrompt />
 
 {#if ui.toasts.length}
   <div class="fixed bottom-3 right-3 z-50 flex max-w-sm flex-col gap-2" role="status" aria-live="polite">

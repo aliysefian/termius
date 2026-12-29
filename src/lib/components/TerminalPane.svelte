@@ -54,6 +54,9 @@
   import { PortDetector } from "$lib/portdetect";
   import { networkStore } from "$lib/stores/network.svelte";
   import PortOffer from "./PortOffer.svelte";
+  import { actionFor, comboOf } from "$lib/shortcuts";
+  import { sudofill } from "$lib/stores/sudofill.svelte";
+  import SudoOffer from "./SudoOffer.svelte";
   import { multiplexers } from "$lib/tmux/useRemoteMultiplexer.svelte";
   import { tmuxMonitor } from "$lib/stores/tmuxmonitor.svelte";
   import { timeMachine } from "$lib/confighistory/useConfigTimeMachine.svelte";
@@ -106,6 +109,8 @@
   /** An SSH shell, where tmux and screen sessions can be listed and tmux's control mode can run. */
   const muxCapable = $derived((target.kind === "host" && !!host && !isRaw && (host.protocol ?? "ssh") === "ssh" && !host.mosh) || target.kind === "adhoc");
   const useMosh = $derived(target.kind === "host" && !!host?.mosh && !telnetHost && !plainSsh);
+  // A saved sudo password is offered only in an SSH session on a saved host.
+  const sudoCapable = $derived(target.kind === "host" && !!host && !isRaw && (host.protocol ?? "ssh") === "ssh" && !useMosh);
   const needsCredentials = $derived(target.kind === "host" && !!host && !telnetHost && !vaultStore.effectiveIdentity(host));
   const production = $derived(vaultStore.effectiveEnv(host) === "production");
   const shared = $derived(vaultStore.settings?.settings);
@@ -832,6 +837,8 @@
       status = r.status ?? { kind: "connected" };
       setInfo(status.kind);
       if (status.kind === "connected") {
+        // A prompt that was on screen before the move is still waiting: this window was not told of it.
+        if (sudoCapable) void sudofill.sync(paneId);
         // This window's size is not the last window's: tell the shell, which redraws what it shows. A full-screen
         // program (vim, htop, tmux) may have scrolled out of what is kept, so it is asked to redraw by a size change.
         const { cols, rows } = term;
@@ -849,6 +856,7 @@
     if (target.kind === "host" && !host) return;
     started = true;
     hostKeyNotices = [];
+    sudofill.clear(paneId);
     status = { kind: "connecting" };
     setInfo("connecting");
     // A new or restarted session starts with every mode off, whatever the last program left on.
@@ -1089,6 +1097,15 @@
         term.scrollToBottom();
         return false;
       }
+      // A detached window has no app-wide shortcuts, so the pane answers this one itself. (The main window takes the
+      // key before xterm.js sees it.)
+      if (e.type === "keydown") {
+        const action = actionFor(comboOf(e));
+        if (action?.id === "sudo-fill" && action.run(e) !== false) {
+          e.preventDefault();
+          return false;
+        }
+      }
       if (e.type !== "keydown" || !e.ctrlKey || !e.shiftKey) return true;
       switch (e.code) {
         case "KeyC":
@@ -1230,6 +1247,7 @@
       const wasConnected = status.kind === "connected";
       status = e.status;
       setInfo(e.status.kind);
+      if (e.status.kind !== "connected") sudofill.clear(paneId);
       // The session is over, and so is whatever program asked for the mouse: stop reporting it, or the
       // shell that is left (or the next one) would print the reports as text.
       if (e.status.kind === "disconnected" || e.status.kind === "error" || e.status.kind === "host_key_changed") term.write(RESET_SESSION_MODES);
@@ -1297,6 +1315,9 @@
         logId = null;
       }
     });
+
+    // Listening before there is a session, so its first prompt is not missed.
+    if (target.kind === "host") await sudofill.watch(paneId);
 
     setInfo("connecting");
     if (pane.attach) void attachExisting();
@@ -1454,6 +1475,7 @@
     portDetector?.dispose();
     multiplexers.reset(paneId);
     networkStore.closePane(paneId);
+    sudofill.close(paneId);
     void closePane(pane);
     term?.dispose();
   });
@@ -1526,8 +1548,16 @@
   style:background
   data-production={production && target.kind === "host" ? "" : undefined}
 >
-  {#if portWatch && target.kind === "host"}
-    <PortOffer {paneId} hostId={target.hostId} />
+  <!-- The offers for the bottom right corner, stacked so that neither covers the other. -->
+  {#if target.kind === "host"}
+    <div class="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-end gap-2 [&>*]:static!">
+      {#if sudoCapable && status.kind === "connected"}
+        <SudoOffer {paneId} hostLabel={label} onDone={() => term.focus()} />
+      {/if}
+      {#if portWatch}
+        <PortOffer {paneId} hostId={target.hostId} />
+      {/if}
+    </div>
   {/if}
   <!-- `isolate` keeps xterm's internal z-indexed layers (up to 11) inside
        this box, so the overlays below always sit on top and stay clickable. -->
@@ -1536,6 +1566,7 @@
     style:padding="{settings.prefs.terminalPadding}px"
     style:padding-left="{leftPad}px"
     bind:this={container}
+    data-sudo-pane={sudoCapable ? paneId : undefined}
     role="presentation"
     oncontextmenu={(e) => {
       e.preventDefault();

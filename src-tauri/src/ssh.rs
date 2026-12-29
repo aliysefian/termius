@@ -23,10 +23,13 @@ use russh::keys::{
 };
 use russh::{ChannelMsg, Disconnect};
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
+use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::models::AuthMethod;
+use crate::sudofill::waiting::{self, Waiting};
+use crate::sudofill::{Secret, Watch};
 
 const TERM: &str = "xterm-256color";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -414,6 +417,38 @@ pub struct ConnectParams {
     pub target: Target,
     pub cols: u32,
     pub rows: u32,
+    /// Looks out for sudo's password prompt. None: nothing is looked for and no saved password can be sent.
+    pub sudo: Option<Arc<Watch>>,
+}
+
+impl Target {
+    /// Every place this connection passes, from the target outwards: hosts, then the proxy the outermost is dialled
+    /// through. The same as [`Route::places`](crate::keymanager::Route::places) while the saved route is unchanged.
+    pub(crate) fn route(&self) -> Vec<String> {
+        let mut places = Vec::new();
+        let mut hop = self;
+        loop {
+            places.push(place(&hop.hostname, hop.port));
+            match &hop.jump {
+                Some(next) => hop = next,
+                None => break,
+            }
+        }
+        places.extend(hop.proxy.as_ref().map(proxy_place));
+        places
+    }
+}
+
+pub(crate) fn proxy_place(proxy: &crate::models::ProxySpec) -> String {
+    use crate::models::ProxySpec;
+    match proxy {
+        ProxySpec::Socks5 { host, port, .. } | ProxySpec::Http { host, port, .. } => format!("proxy {}", place(host, *port)),
+        ProxySpec::Command { command, .. } => format!("command {command}"),
+    }
+}
+
+pub(crate) fn place(hostname: &str, port: u16) -> String {
+    format!("{hostname}:{port}")
 }
 
 /// Remote-forward table: server-side bound port -> local destination.
@@ -425,6 +460,8 @@ pub type RemoteForwards = Arc<Mutex<HashMap<u32, (String, u16)>>>;
 pub enum Cmd {
     Write(Vec<u8>),
     Resize { cols: u32, rows: u32 },
+    /// Answer sudo offer `offer` with a saved password. `done` hears whether it was sent.
+    FillSecret { offer: u64, secret: Secret, done: oneshot::Sender<bool> },
     Close,
 }
 
@@ -435,6 +472,49 @@ struct SessionHandle {
     lookups: Arc<crate::completion::Lookups>,
     /// Agent forwarding control for this session, if it forwards the agent under one.
     gate: Option<Arc<crate::agentgate::AgentGate>>,
+    sudo: Option<SudoSession>,
+}
+
+/// The saved host, and how this terminal got to it.
+pub(crate) struct SudoHost {
+    pub id: Uuid,
+    pub route: Vec<String>,
+    pub login: String,
+    /// With a one-time login there may have been no saved identity to compare with.
+    pub had_login_identity: bool,
+}
+
+/// Keep the watch and sender together so a pending fill request stays with the session it checked.
+#[derive(Clone)]
+pub(crate) struct SudoSession {
+    pub host: Arc<SudoHost>,
+    pub watch: Arc<Watch>,
+    pub tx: mpsc::Sender<Cmd>,
+    pub client: Arc<std::sync::OnceLock<Arc<Client>>>,
+}
+
+impl SudoSession {
+    /// Ask the host whether sudo itself is waiting in this session's terminal (see [`waiting`]).
+    pub async fn waiting(&self) -> Waiting {
+        let Some(client) = self.client.get() else { return Waiting::Unknown };
+        match client.exec(waiting::command(), None, waiting::TIMEOUT, waiting::MAX_OUTPUT).await {
+            Ok(out) if !out.truncated => waiting::parse(&out.stdout),
+            _ => Waiting::Unknown,
+        }
+    }
+
+    /// Hand the session an answer to `offer`. `secret` runs once there is room to send it. False if it was not sent.
+    pub async fn fill<E>(self, offer: u64, secret: impl FnOnce(&SudoHost) -> Result<Secret, E>) -> Result<bool, E> {
+        let Self { host, watch, tx, .. } = self;
+        let Ok(permit) = tx.reserve_owned().await else { return Ok(false) };
+        if !watch.ready(offer) {
+            return Ok(false);
+        }
+        let (done, sent) = oneshot::channel();
+        // No sender is kept: if the session ends now, the channel goes with it, and the password and `done` with that.
+        drop(permit.send(Cmd::FillSecret { offer, secret: secret(&host)?, done }));
+        Ok(sent.await.unwrap_or(false))
+    }
 }
 
 /// Registry of live sessions keyed by pane id.
@@ -457,8 +537,27 @@ impl SshManager {
         params: ConnectParams,
         sink: Arc<dyn TermSink>,
     ) -> Result<(), SshError> {
+        self.connect_saved(pane_id, params, sink, None, || {})
+    }
+
+    /// As [`connect`](Self::connect), for a saved host whose sudo prompts can be answered. `on_registered` runs once
+    /// the pane is taken and before the session can report anything.
+    pub(crate) fn connect_saved(
+        self: &Arc<Self>,
+        pane_id: String,
+        params: ConnectParams,
+        sink: Arc<dyn TermSink>,
+        host: Option<SudoHost>,
+        on_registered: impl FnOnce(),
+    ) -> Result<(), SshError> {
         let (tx, rx) = mpsc::channel::<Cmd>(256);
         let client_cell: Arc<std::sync::OnceLock<Arc<Client>>> = Arc::default();
+        let sudo = host.zip(params.sudo.as_ref()).map(|(host, watch)| SudoSession {
+            host: Arc::new(host),
+            watch: watch.clone(),
+            tx: tx.clone(),
+            client: client_cell.clone(),
+        });
         {
             let mut sessions = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
             if sessions.contains_key(&pane_id) {
@@ -466,9 +565,10 @@ impl SshManager {
             }
             sessions.insert(
                 pane_id.clone(),
-                SessionHandle { tx, client: Arc::clone(&client_cell), lookups: Arc::new(crate::completion::Lookups::new()), gate: params.target.agent_gate.clone() },
+                SessionHandle { tx, client: Arc::clone(&client_cell), lookups: Arc::new(crate::completion::Lookups::new()), gate: params.target.agent_gate.clone(), sudo },
             );
         }
+        on_registered();
 
         let manager = Arc::clone(self);
         // spawn-ok: only called from the async ssh_connect and ssh_connect_adhoc commands
@@ -505,6 +605,10 @@ impl SshManager {
             .get(pane_id)
             .map(|s| s.tx.clone())
             .ok_or(SshError::NotConnected)
+    }
+
+    pub(crate) fn sudo_session(&self, pane_id: &str) -> Option<SudoSession> {
+        self.sessions.lock().unwrap_or_else(|p| p.into_inner()).get(pane_id)?.sudo.clone()
     }
 
     /// Ask the pane's host a question over an extra channel of the pane's connection (see `completion`).
@@ -582,8 +686,17 @@ impl SshManager {
             .contains_key(pane_id)
     }
 
+    /// Stop looking for sudo prompts in every open session. Offers end, and a password on its way is not sent.
+    pub(crate) fn end_sudo(&self) {
+        for session in self.sessions.lock().unwrap_or_else(|p| p.into_inner()).values() {
+            if let Some(sudo) = &session.sudo { sudo.watch.end(); }
+        }
+    }
+
     /// Close every session, e.g. when the vault is locked.
     pub async fn disconnect_all(&self) {
+        // At once: a stalled connection may take a while to reach its Close, and a queued password must not go first.
+        self.end_sudo();
         let senders: Vec<_> = self
             .sessions
             .lock()
@@ -1172,6 +1285,7 @@ async fn run_session(
     sink: &dyn TermSink,
     client_cell: Arc<std::sync::OnceLock<Arc<Client>>>,
 ) -> Result<SessionEnd, SshError> {
+    let sudo = params.sudo.clone();
     // Close ends a connection attempt that is still waiting (a server that accepts and never answers would otherwise
     // hold the pane until the time limit). What was typed meanwhile is kept and sent once there is a shell.
     let mut early: Vec<Cmd> = Vec::new();
@@ -1182,6 +1296,7 @@ async fn run_session(
             done = &mut connecting => break done?,
             cmd = rx.recv() => match cmd {
                 Some(Cmd::Close) | None => return Ok(SessionEnd { code: None, ended: true }),
+                Some(Cmd::FillSecret { done, .. }) => { let _ = done.send(false); }
                 Some(other) if early.len() < MAX_EARLY_COMMANDS => early.push(other),
                 Some(_) => {}
             },
@@ -1240,12 +1355,16 @@ async fn run_session(
     for cmd in early {
         match cmd {
             Cmd::Write(bytes) => {
+                if let Some(watch) = &sudo { watch.input(&bytes); }
                 if writer.data_bytes(bytes).await.is_err() {
                     break;
                 }
             }
             Cmd::Resize { cols, rows } => {
                 let _ = writer.window_change(cols, rows, 0, 0).await;
+            }
+            Cmd::FillSecret { done, .. } => {
+                let _ = done.send(false);
             }
             Cmd::Close => {}
         }
@@ -1254,15 +1373,22 @@ async fn run_session(
     loop {
         tokio::select! {
             msg = reader.wait() => match msg {
-                Some(ChannelMsg::Data { data }) => sink.data(&data),
-                Some(ChannelMsg::ExtendedData { data, .. }) => sink.data(&data),
+                Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) => {
+                    sink.data(&data);
+                    if let Some(watch) = sudo.as_ref().filter(|_| !ended) { watch.output(&data); }
+                }
                 Some(ChannelMsg::ExitStatus { exit_status }) => {
                     exit_code = Some(exit_status);
                     ended = true;
+                    if let Some(watch) = &sudo { watch.end(); }
                 }
-                Some(ChannelMsg::ExitSignal { .. }) => ended = true,
+                Some(ChannelMsg::ExitSignal { .. }) => {
+                    ended = true;
+                    if let Some(watch) = &sudo { watch.end(); }
+                }
                 Some(ChannelMsg::Eof) => {
                     ended = true;
+                    if let Some(watch) = &sudo { watch.end(); }
                     // Some servers send the status after EOF; give it a moment so the tab can say how the shell ended.
                     if exit_code.is_none() {
                         let _ = tokio::time::timeout(EXIT_STATUS_GRACE, async {
@@ -1291,10 +1417,21 @@ async fn run_session(
             },
             cmd = rx.recv() => match cmd {
                 Some(Cmd::Write(bytes)) => {
+                    if let Some(watch) = &sudo { watch.input(&bytes); }
                     if writer.data_bytes(bytes).await.is_err() { break; }
                 }
                 Some(Cmd::Resize { cols, rows }) => {
                     let _ = writer.window_change(cols, rows, 0, 0).await;
+                }
+                Some(Cmd::FillSecret { offer, secret, done }) => {
+                    let line = sudo_line(secret);
+                    if !ended && sudo.as_ref().is_some_and(|watch| watch.take(offer)) {
+                        let sent = writer.data_bytes(line).await.is_ok();
+                        let _ = done.send(sent);
+                        if !sent { break; }
+                    } else {
+                        let _ = done.send(false);
+                    }
                 }
                 Some(Cmd::Close) | None => {
                     let _ = writer.eof().await;
@@ -1306,8 +1443,17 @@ async fn run_session(
         }
     }
 
+    if let Some(watch) = &sudo { watch.end(); }
     handle.close().await;
     Ok(SessionEnd { code: exit_code, ended })
+}
+
+fn sudo_line(secret: Secret) -> bytes::Bytes {
+    // Bytes keeps the zeroizing buffer alive through russh's queue. russh still copies data when building packets.
+    let mut line = Zeroizing::new(Vec::with_capacity(secret.expose().len() + 1));
+    line.extend_from_slice(secret.expose());
+    line.push(b'\r');
+    bytes::Bytes::from_owner(line)
 }
 
 /// How long to wait after EOF for an exit status that arrives late.
@@ -1725,6 +1871,7 @@ mod tests {
             target: target(s, key, known_hosts),
             cols: 80,
             rows: 24,
+            sudo: None,
         }
     }
 
@@ -1770,6 +1917,221 @@ mod tests {
                 _ => {}
             }
         }
+    }
+
+    fn fill(tx: &mpsc::Sender<Cmd>, offer: u64) -> oneshot::Receiver<bool> {
+        let (done, sent) = oneshot::channel();
+        tx.try_send(Cmd::FillSecret { offer, secret: Secret::new(b"test password".to_vec()), done }).unwrap();
+        sent
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_during_a_fill_answers_and_drops_the_password() {
+        let (tx, rx) = mpsc::channel(4);
+        let watch = Arc::new(Watch::eager("tester".into(), Arc::new(|_| {})));
+        watch.output(b"[sudo] password for tester: ");
+        let offer = watch.current().unwrap().id;
+        let host = SudoHost { id: Uuid::new_v4(), route: Vec::new(), login: "tester".into(), had_login_identity: true };
+        let session = SudoSession { host: Arc::new(host), watch, tx, client: Arc::default() };
+        let sent = session.fill(offer, |_| {
+            drop(rx);
+            Ok::<_, ()>(Secret::new(b"test password".to_vec()))
+        });
+        assert_eq!(tokio::time::timeout(Duration::from_secs(5), sent).await.expect("the fill hung"), Ok(false));
+    }
+
+    #[test]
+    fn fill_command_debug_hides_the_password() {
+        let (done, _) = oneshot::channel();
+        let cmd = Cmd::FillSecret { offer: 12, secret: Secret::new(b"test password".to_vec()), done };
+        let debug = format!("{cmd:?}");
+        assert!(debug.contains("[hidden]"));
+        assert!(!debug.contains("test password"));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_host_tells_a_prompt_that_shows_what_is_typed_from_one_that_hides_it() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let Some(sshd) = spawn_sshd(dir.path()) else {
+            eprintln!("skipping: no usable sshd on this machine");
+            return;
+        };
+        let manager = Arc::new(SshManager::new());
+        let (tx, rx) = std_mpsc::channel();
+        let (notify, offers) = std_mpsc::channel();
+        let mut params = params(&sshd, &sshd.client_key, dir.path().join("kh"));
+        let host = SudoHost { id: Uuid::new_v4(), route: params.target.route(), login: sshd.user.clone(), had_login_identity: true };
+        params.sudo = Some(Arc::new(Watch::eager(sshd.user.clone(), Arc::new(move |offer| {
+            let _ = notify.send(offer);
+        }))));
+        manager.connect_saved("p".into(), params, Arc::new(TestSink(tx)), Some(host), || {}).unwrap();
+        wait_status(&rx, |s| matches!(s, SessionStatus::Connected));
+        let session = manager.sudo_session("p").unwrap();
+        for (stty, expected) in [("stty echo", Waiting::Visible), ("stty -echo", Waiting::No)] {
+            // `sh`, so that no line editor changes the terminal again before the prompt is read.
+            let fake = format!("sh -c '{stty}; printf \"\\n[sudo] password for %s: \" \"$(id -un)\"; read -r x; stty echo'\n");
+            manager.write("p", fake.into_bytes()).await.unwrap();
+            while offers.recv_timeout(Duration::from_secs(15)).unwrap().is_none() {}
+            assert_eq!(session.waiting().await, expected, "{stty}");
+            manager.write("p", b"\n".to_vec()).await.unwrap();
+        }
+        // Switched off in an open session: the session goes on, and the same prompt is not offered again.
+        manager.end_sudo();
+        while offers.try_recv().is_ok() {}
+        manager.write("p", b"printf '\\n[sudo] password for %s: ' \"$(id -un)\"; sleep 1; echo; echo GO''NE\n".to_vec()).await.unwrap();
+        wait_output(&rx, "GONE");
+        assert!(offers.try_recv().is_err());
+        assert_eq!(session.watch.current(), None);
+        manager.disconnect("p").await;
+    }
+
+    struct SudoTestShell(mpsc::UnboundedSender<Vec<u8>>);
+
+    impl russh::server::Handler for SudoTestShell {
+        type Error = russh::Error;
+
+        async fn auth_password(&mut self, _: &str, _: &str) -> Result<russh::server::Auth, Self::Error> {
+            Ok(russh::server::Auth::Accept)
+        }
+
+        async fn channel_open_session(&mut self, _: russh::Channel<russh::server::Msg>, reply: russh::server::ChannelOpenHandle, _: &mut russh::server::Session) -> Result<(), Self::Error> {
+            reply.accept().await;
+            Ok(())
+        }
+
+        async fn pty_request(&mut self, id: russh::ChannelId, _: &str, _: u32, _: u32, _: u32, _: u32, _: &[(russh::Pty, u32)], session: &mut russh::server::Session) -> Result<(), Self::Error> {
+            session.channel_success(id)
+        }
+
+        async fn shell_request(&mut self, id: russh::ChannelId, session: &mut russh::server::Session) -> Result<(), Self::Error> {
+            session.channel_success(id)?;
+            session.extended_data(id, 1, bytes::Bytes::from_static(b"[sudo] password for tester: "))
+        }
+
+        async fn data(&mut self, id: russh::ChannelId, data: &[u8], session: &mut russh::server::Session) -> Result<(), Self::Error> {
+            self.0.send(data.to_vec()).unwrap();
+            match data {
+                b"next" => session.data(id, bytes::Bytes::from_static(b"\r\n[sudo] password for tester: ")),
+                b"again" => session.data(id, bytes::Bytes::from_static(b"\r\n[sudo] password for tester: ")),
+                _ => Ok(()),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_session_refuses_early_stale_used_and_forged_offers_and_clears_on_close() {
+        tokio::time::timeout(Duration::from_secs(15), async {
+            let dir = tempfile::TempDir::new().unwrap();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let key = keys::decode_secret_key(&crate::keys::generate_ed25519("test").unwrap().private_key, None).unwrap();
+            let config = Arc::new(russh::server::Config { keys: vec![key], ..Default::default() });
+            let (record, mut writes) = mpsc::unbounded_channel();
+            let server = tokio::spawn(async move {
+                let (socket, _) = listener.accept().await.unwrap();
+                let task = russh::server::run_stream(config, socket, SudoTestShell(record)).await.unwrap();
+                let _ = task.await;
+            });
+            let target = Target {
+                hostname: "127.0.0.1".into(), port,
+                auth: AuthMethod::Password { password: "test login".into() },
+                host_keys: HostKeyPolicy::tofu_file(dir.path().join("known_hosts")),
+                ..testutil_target()
+            };
+            let (cmd, rx) = mpsc::channel(16);
+            let early = fill(&cmd, 1);
+            let (notify, mut offers) = mpsc::unbounded_channel();
+            let (send, received) = std_mpsc::channel();
+            let watch = Watch::eager("tester".into(), Arc::new(move |offer| { let _ = notify.send(offer.map(|o| o.id)); }));
+            let task = tokio::spawn(async move {
+                let params = ConnectParams { target, cols: 80, rows: 24, sudo: Some(Arc::new(watch)) };
+                run_session(params, rx, &TestSink(send), Arc::default()).await.unwrap();
+            });
+
+            assert!(!early.await.unwrap());
+            let one = offers.recv().await.unwrap().unwrap();
+            assert!(!fill(&cmd, u64::MAX).await.unwrap());
+            assert!(fill(&cmd, one).await.unwrap());
+            assert!(!fill(&cmd, one).await.unwrap());
+            assert_eq!(offers.recv().await, Some(None));
+            assert_eq!(writes.recv().await.unwrap(), b"test password\r");
+
+            cmd.try_send(Cmd::Write(b"next".to_vec())).unwrap();
+            let two = offers.recv().await.unwrap().unwrap();
+            assert!(!fill(&cmd, one).await.unwrap());
+            // Both are queued before yielding. The typing must invalidate the offer before it can be taken.
+            cmd.try_send(Cmd::Write(b"typed".to_vec())).unwrap();
+            assert!(!fill(&cmd, two).await.unwrap());
+            assert_eq!(offers.recv().await, Some(None));
+            assert_eq!(writes.recv().await.unwrap(), b"next");
+            assert_eq!(writes.recv().await.unwrap(), b"typed");
+
+            cmd.try_send(Cmd::Write(b"again".to_vec())).unwrap();
+            assert!(offers.recv().await.unwrap().is_some());
+            assert_eq!(writes.recv().await.unwrap(), b"again");
+            cmd.try_send(Cmd::Close).unwrap();
+            assert_eq!(offers.recv().await, Some(None));
+            task.await.unwrap();
+            server.await.unwrap();
+            assert_eq!(writes.recv().await, None);
+            // What was sent is never put on screen by us.
+            assert!(received.try_iter().all(|ev| !matches!(ev, Ev::Data(b) if b.windows(13).any(|w| w == b"test password"))));
+        }).await.expect("test shell did not finish");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_real_offer_fills_only_its_pane_and_disconnect_clears_the_next_offer() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let Some(sshd) = spawn_sshd(dir.path()) else {
+            eprintln!("skipping: no usable sshd on this machine");
+            return;
+        };
+        let manager = Arc::new(SshManager::new());
+        let (notify, offers) = std_mpsc::channel();
+        let (tx, rx) = std_mpsc::channel();
+        let mut params = params(&sshd, &sshd.client_key, dir.path().join("kh"));
+        let host = SudoHost { id: Uuid::new_v4(), route: params.target.route(), login: sshd.user.clone(), had_login_identity: true };
+        params.sudo = Some(Arc::new(Watch::eager(sshd.user.clone(), Arc::new(move |offer| {
+            let _ = notify.send(offer);
+        }))));
+        manager.connect_saved("prompt".into(), params, Arc::new(TestSink(tx)), Some(host), || {}).unwrap();
+        wait_status(&rx, |s| matches!(s, SessionStatus::Connected));
+
+        let (other_tx, other_rx) = std_mpsc::channel();
+        let (other_notify, other_offers) = std_mpsc::channel();
+        let mut other = self::params(&sshd, &sshd.client_key, dir.path().join("kh"));
+        let host = SudoHost { id: Uuid::new_v4(), route: other.target.route(), login: sshd.user.clone(), had_login_identity: true };
+        other.sudo = Some(Arc::new(Watch::eager(sshd.user.clone(), Arc::new(move |offer| {
+            let _ = other_notify.send(offer);
+        }))));
+        manager.connect_saved("other".into(), other, Arc::new(TestSink(other_tx)), Some(host), || {}).unwrap();
+        wait_status(&other_rx, |s| matches!(s, SessionStatus::Connected));
+
+        let prompt = b"stty -echo; printf '\\n[sudo] password for %s: ' \"$(id -un)\"; IFS= read -r line; [ \"$line\" = 'test pass''word' ] && echo SUDO_FILLED; stty echo\n";
+        manager.write("prompt", prompt.to_vec()).await.unwrap();
+        manager.write("other", prompt.to_vec()).await.unwrap();
+        let offer = offers.recv_timeout(Duration::from_secs(15)).unwrap().unwrap();
+        let other_offer = other_offers.recv_timeout(Duration::from_secs(15)).unwrap().unwrap();
+        let other_session = manager.sudo_session("other").unwrap();
+        let session = manager.sudo_session("prompt").unwrap();
+        // Nothing here is sudo, though it looks like it and hides what is typed: the host says so.
+        assert_eq!(session.waiting().await, Waiting::No);
+        // One pane's offer means nothing to another.
+        assert!(!fill(&other_session.tx, offer.id).await.unwrap());
+        assert!(fill(&session.tx, offer.id).await.unwrap());
+        assert_eq!(offers.recv_timeout(Duration::from_secs(15)).unwrap(), None);
+        assert!(!fill(&session.tx, offer.id).await.unwrap());
+        // The command itself is echoed before echo is disabled. Skip to the prompt before looking for its reply.
+        wait_output(&rx, &format!("[sudo] password for {}: SUDO_FILLED", sshd.user));
+        assert_eq!(other_session.watch.current(), Some(other_offer));
+
+        manager.write("prompt", prompt.to_vec()).await.unwrap();
+        let next = offers.recv_timeout(Duration::from_secs(15)).unwrap().unwrap();
+        assert_ne!(next.id, offer.id);
+        manager.disconnect_all().await;
+        assert_eq!(offers.recv_timeout(Duration::from_secs(15)).unwrap(), None);
+        assert_eq!(other_offers.recv_timeout(Duration::from_secs(15)).unwrap(), None);
+        wait_status(&rx, |s| matches!(s, SessionStatus::Disconnected { .. }));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2083,6 +2445,7 @@ mod tests {
                         target: t,
                         cols: 120,
                         rows: 24,
+                        sudo: None,
                     },
                     Arc::new(TestSink(tx)),
                 )
@@ -2182,6 +2545,7 @@ mod tests {
                     target: forwarded,
                     cols: 120,
                     rows: 24,
+                    sudo: None,
                 },
                 Arc::new(TestSink(tx)),
             )
@@ -2203,6 +2567,7 @@ mod tests {
                     target: target(&sshd, &sshd.client_key, kh),
                     cols: 120,
                     rows: 24,
+                    sudo: None,
                 },
                 Arc::new(TestSink(tx)),
             )
@@ -2277,7 +2642,7 @@ mod tests {
 
         let manager = Arc::new(SshManager::new());
         let (tx, rx) = std_mpsc::channel();
-        manager.connect("hw".into(), ConnectParams { target: t, cols: 80, rows: 24 }, Arc::new(TestSink(tx))).unwrap();
+        manager.connect("hw".into(), ConnectParams { target: t, cols: 80, rows: 24, sudo: None }, Arc::new(TestSink(tx))).unwrap();
         wait_status(&rx, |s| matches!(s, SessionStatus::Connected));
         manager.write("hw", b"echo HW$((20+3))\n".to_vec()).await.unwrap();
         wait_output(&rx, "HW23");
@@ -2306,7 +2671,7 @@ mod tests {
         t.set_notice(Arc::new(move |m: &str| hear.lock().unwrap().push(m.to_string())));
         let manager = Arc::new(SshManager::new());
         let (tx, rx) = std_mpsc::channel();
-        manager.connect("pl".into(), ConnectParams { target: t, cols: 80, rows: 24 }, Arc::new(TestSink(tx))).unwrap();
+        manager.connect("pl".into(), ConnectParams { target: t, cols: 80, rows: 24, sudo: None }, Arc::new(TestSink(tx))).unwrap();
         wait_status(&rx, |s| matches!(s, SessionStatus::Connected));
         manager.disconnect("pl").await;
         assert!(said.lock().unwrap().is_empty(), "a key that signs at once needs no notice");
@@ -2329,7 +2694,7 @@ mod tests {
         t.auth = AuthMethod::Agent;
         let manager = Arc::new(SshManager::new());
         let (tx, rx) = std_mpsc::channel();
-        manager.connect("hw2".into(), ConnectParams { target: t, cols: 80, rows: 24 }, Arc::new(TestSink(tx))).unwrap();
+        manager.connect("hw2".into(), ConnectParams { target: t, cols: 80, rows: 24, sudo: None }, Arc::new(TestSink(tx))).unwrap();
         let SessionStatus::Error { message } = wait_status(&rx, |s| matches!(s, SessionStatus::Error { .. })) else { unreachable!() };
         assert!(message.contains("would not sign with \"key-0\"") && message.contains("touch it"), "{message}");
     }
@@ -2349,7 +2714,7 @@ mod tests {
         t.auth = AuthMethod::Agent;
         let manager = Arc::new(SshManager::new());
         let (tx, rx) = std_mpsc::channel();
-        manager.connect("hw3".into(), ConnectParams { target: t, cols: 80, rows: 24 }, Arc::new(TestSink(tx))).unwrap();
+        manager.connect("hw3".into(), ConnectParams { target: t, cols: 80, rows: 24, sudo: None }, Arc::new(TestSink(tx))).unwrap();
         let SessionStatus::Error { message } = wait_status(&rx, |s| matches!(s, SessionStatus::Error { .. })) else { unreachable!() };
         assert!(message.contains("no usable keys"), "{message}");
     }
@@ -2370,7 +2735,7 @@ mod tests {
         let manager = Arc::new(SshManager::new());
         let (tx, rx) = std_mpsc::channel();
         manager
-            .connect("va".into(), ConnectParams { target: t, cols: 160, rows: 24 }, Arc::new(TestSink(tx)))
+            .connect("va".into(), ConnectParams { target: t, cols: 160, rows: 24, sudo: None }, Arc::new(TestSink(tx)))
             .unwrap();
         wait_status(&rx, |s| matches!(s, SessionStatus::Connected));
         // The remote sees the vault key, and can log back in with it
@@ -2422,6 +2787,7 @@ mod tests {
                     target: via_two,
                     cols: 80,
                     rows: 24,
+                    sudo: None,
                 },
                 Arc::new(TestSink(tx)),
             )
@@ -2578,7 +2944,7 @@ mod tests {
         let manager = Arc::new(SshManager::new());
         assert!(manager.hops("nope").is_empty());
         let (tx, rx) = std_mpsc::channel();
-        manager.connect("h1".into(), ConnectParams { target: direct, cols: 80, rows: 24 }, Arc::new(TestSink(tx))).unwrap();
+        manager.connect("h1".into(), ConnectParams { target: direct, cols: 80, rows: 24, sudo: None }, Arc::new(TestSink(tx))).unwrap();
         wait_status(&rx, |s| matches!(s, SessionStatus::Connected));
         assert_eq!(manager.hops("h1").len(), 1);
         assert_eq!(manager.probe_hops("h1").await.len(), 1);
@@ -2633,7 +2999,7 @@ mod tests {
 
         let manager = Arc::new(SshManager::new());
         let (tx, rx) = std_mpsc::channel();
-        manager.connect("g".into(), ConnectParams { target: t, cols: 160, rows: 24 }, Arc::new(TestSink(tx))).unwrap();
+        manager.connect("g".into(), ConnectParams { target: t, cols: 160, rows: 24, sudo: None }, Arc::new(TestSink(tx))).unwrap();
         wait_status(&rx, |s| matches!(s, SessionStatus::Connected));
         assert!(Arc::ptr_eq(&manager.agent_gate("g").unwrap(), &gate), "the manager hands out the session's own gate");
 

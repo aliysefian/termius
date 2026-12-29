@@ -4,7 +4,7 @@
   import AiSettings from "./intelligence/AiSettings.svelte";
   import HighlightRules from "./HighlightRules.svelte";
   import specSource from "$lib/completion/specs/SOURCE.json";
-  import { ChevronDown, ChevronUp, Copy, Download, ExternalLink, KeyRound, Loader2, Lock, Palette, RefreshCw, RotateCcw, Search, ShieldAlert, ShieldCheck, SquareTerminal, TerminalSquare, X } from "lucide-svelte";
+  import { ChevronDown, ChevronUp, Copy, Download, ExternalLink, KeyRound, Loader2, Lock, LockKeyhole, Palette, RefreshCw, RotateCcw, Search, ShieldAlert, ShieldCheck, SquareTerminal, TerminalSquare, X } from "lucide-svelte";
   import { onMount } from "svelte";
     import { RELEASES_URL, formatSize, installHint, installUpdate, updates } from "$lib/stores/updates.svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
@@ -79,6 +79,7 @@
   const AI_KEYWORDS = "ai assistant artificial intelligence external provider model sub2api openai anthropic claude gemini ollama insights llm";
   const AGENT_KEYWORDS = "hardware key yubikey fido fido2 security key smart card pkcs11 token system ssh-agent agent socket ssh_auth_sock gpg 1password pageant touch";
   const TOTP_KEYWORDS = "two-factor codes totp one-time verification code authenticator 2fa mfa otp";
+  const SUDO_KEYWORDS = "sudo password passwords fill autofill prompt root";
   const SMART_COMPLETION_KEYWORDS = "smart completion autocomplete auto complete suggestions suggest ghost inline tab history snippets options paths";
 
   // Mirrors the keyword strings each section's `visible()` guard uses, just
@@ -91,6 +92,7 @@
     "local terminal shell bash zsh fish powershell wsl start folder cwd",
     SMART_COMPLETION_KEYWORDS,
     TOTP_KEYWORDS,
+    SUDO_KEYWORDS,
     AGENT_KEYWORDS,
     OPS_KEYWORDS,
     NOTIFY_KEYWORDS,
@@ -114,6 +116,7 @@
   let themeMsg = $state<Msg>(null);
   let cliMsg = $state<Msg>(null);
   let totpMsg = $state<Msg>(null);
+  let sudoMsg = $state<Msg>(null);
   let exportMsg = $state<Msg>(null);
   let safetyMsg = $state<Msg>(null);
 
@@ -179,6 +182,17 @@
       await vaultStore.setTotpEnabled(!totpOn);
     } catch (e) {
       totpMsg = { ok: false, text: errorMessage(e) };
+    }
+  }
+
+  // -- sudo passwords ------------------------------------------------------------
+  const sudoOn = $derived(vaultStore.sudoFillStatus?.enabled ?? false);
+  async function toggleSudo() {
+    sudoMsg = null;
+    try {
+      await vaultStore.setSudoFillEnabled(!sudoOn);
+    } catch (e) {
+      sudoMsg = { ok: false, text: errorMessage(e) };
     }
   }
 
@@ -728,6 +742,32 @@
         <p class="mt-2 text-xs text-fg-muted">
           Opening a second connection to the same host in the same 30 seconds waits for the next code, because servers refuse a code they
           have already accepted.
+        </p>
+      {/if}
+    </section>
+    {/if}
+
+    {#if visible("connections", SUDO_KEYWORDS)}
+    <section class="rounded-xl border border-line bg-panel p-5" data-testid="settings-sudo">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="mb-1 flex items-center gap-2 text-sm font-semibold"><LockKeyhole size={15} class="text-accent" /> Sudo passwords</h2>
+          <p class="text-xs text-fg-muted">
+            Offer to fill a saved password when <code>sudo</code> asks for one in a terminal. Off by default. When it is on, you still
+            choose which hosts use it, and nothing is sent until you accept.
+          </p>
+        </div>
+        <button class="btn-{sudoOn ? 'ghost border border-line' : 'primary'} shrink-0" aria-label={sudoOn ? "Turn off sudo passwords" : "Turn on sudo passwords"} onclick={toggleSudo}>{sudoOn ? "Turn off" : "Turn on"}</button>
+      </div>
+      {@render msgBox(sudoMsg)}
+      {#if sudoOn}
+        <p class="mt-3 text-xs text-fg-muted">
+          Edit a host and choose a password under <strong>Connection → Sudo password</strong>, then connect again. This setting applies to
+          this computer only. Turning it off works at once and keeps the saved passwords.
+        </p>
+        <p class="mt-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-fg-muted">
+          Before sending, SSHVault asks the server whether sudo is really waiting. A server or account that someone else got into can lie
+          about that and get the password, so accept only when you have just run sudo yourself.
         </p>
       {/if}
     </section>

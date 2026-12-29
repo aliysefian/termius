@@ -451,6 +451,28 @@ pub struct Host {
     /// login, jump host and proxy, and connecting never reads this. Absent for every host that was never grouped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<ServerLink>,
+    /// Offer a saved password when sudo asks for one in this host's terminal. Absent means off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sudo: Option<SudoFill>,
+}
+
+/// Offering a saved password when sudo asks for one (see `sudofill`). Like the login, the password itself is in an
+/// [`Identity`]; the host only points at it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SudoFill {
+    /// "ask": offer it, and send it only when the person accepts. Text rather than an enum, so a mode from a newer
+    /// version counts as off instead of making the whole host unreadable.
+    #[serde(default)]
+    pub mode: String,
+    /// The password identity to use. `None` means the login's own password.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity_id: Option<Uuid>,
+}
+
+impl SudoFill {
+    pub fn asks(&self) -> bool {
+        self.mode == "ask"
+    }
 }
 
 /// A host's membership of a named server (see [`Host::server`]). Members share `id`; nothing is stored anywhere else.
