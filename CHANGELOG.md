@@ -4,6 +4,14 @@ Every notable change, newest first. Dates are when the release was tagged.
 This file is also shown in the app itself, under **Settings → Updates →
 View changelog**.
 
+## 0.70.1 - 2026-12-30
+
+- **New:** the tunnel form can check whether the local port is free before you save the tunnel.
+- **Fixed:** pressing **Enter** on the **Favorites** heading in the host list opened a host instead of folding the section.
+- **Fixed:** screen readers and voice control. The host list, the database explorer and its document tabs, the log table and the host pickers are now announced correctly, buttons that show a choice (such as the log filters) say it in their name, and faint text in the database, log and tmux views is easier to read. In the database view, **Delete** on a document tab closes it.
+- **Security:** updated the libraries used to talk to the Linux desktop (zbus and zvariant) and the package manager used to build the app, which had published security advisories.
+- **Security:** a copy built with an update-signing key no longer installs an update that has no signature; it links to the release page instead. Published releases are not signed yet, so nothing changes for current installs.
+
 ## 0.70.0 - 2026-12-29
 
 - **New:** **Sudo password**. A saved SSH host can offer to fill the password when `sudo` asks for it: one click or **Ctrl+Shift+Y** sends it once, and nothing is sent by itself. It is off by default: turn it on under **Settings → Connections → Sudo passwords**, then set it per host under **Connection → Sudo password**, using the login password, a separate password or a Keychain password. The first fill asks for the master password, and nothing is sent unless the server confirms that `sudo` is really waiting in that terminal and hides what is typed. Older versions of SSHVault ignore the setting; saving the host in one drops it, which leaves it off.
