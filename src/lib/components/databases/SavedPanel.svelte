@@ -57,7 +57,7 @@
             <button class="min-w-0 flex-1 text-left" onclick={() => onopen(q)} title="Open in a new tab">
               <span class="block truncate text-xs font-medium">{q.name}</span>
               {#if q.description}<span class="block truncate text-[11px] text-fg-muted">{q.description}</span>{/if}
-              <span class="block truncate font-mono text-[11px] text-fg-muted/80">{q.sql.replace(/\s+/g, " ")}</span>
+              <span class="block truncate font-mono text-[11px] text-fg-muted">{q.sql.replace(/\s+/g, " ")}</span>
               <span class="block truncate text-[11px] text-fg-muted">{q.connectionName ?? "any connection"}{#if q.connectionId && q.connectionId !== connId} · opens on its own connection{/if} · {new Date(q.updatedAt).toLocaleDateString()}</span>
             </button>
             <div class="flex shrink-0 items-start opacity-0 focus-within:opacity-100 group-hover:opacity-100">

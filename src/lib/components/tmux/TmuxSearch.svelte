@@ -106,9 +106,9 @@
           </button>
           {#each r.hits as h, i (i)}
             <div class="px-2 py-1 font-mono text-[11.5px]">
-              {#each h.before as l, j (j)}<div class="truncate text-fg-muted/70">{l}</div>{/each}
+              {#each h.before as l, j (j)}<div class="truncate text-fg-muted">{l}</div>{/each}
               <div class="whitespace-pre-wrap break-all"><span class="mr-2 select-none text-fg-muted">{h.line}</span>{#each segments(h) as [t, hit], k (k)}{#if hit}<mark class="rounded-[2px] bg-warning/60 text-inherit">{t}</mark>{:else}{t}{/if}{/each}</div>
-              {#each h.after as l, j (j)}<div class="truncate text-fg-muted/70">{l}</div>{/each}
+              {#each h.after as l, j (j)}<div class="truncate text-fg-muted">{l}</div>{/each}
             </div>
           {/each}
         </div>

@@ -178,7 +178,7 @@
           class="flex items-center gap-2 px-2.5 py-1.5 text-xs {h.unattended ? 'cursor-pointer hover:bg-panel-hover' : 'cursor-not-allowed opacity-55'} {i === active ? 'bg-panel-hover' : ''} {picked.has(h.id) ? 'bg-accent/10' : ''}"
           onclick={() => toggle(h)}
         >
-          <input type="checkbox" class="accent-input" tabindex="-1" aria-hidden="true" checked={picked.has(h.id)} disabled={!h.unattended} />
+          <input type="checkbox" class="accent-input" tabindex="-1" aria-hidden="true" inert checked={picked.has(h.id)} disabled={!h.unattended} />
           <span class="h-2 w-2 shrink-0 rounded-full {dot[st.tone]}" title={st.text}></span>
           <span class="min-w-0 flex-1">
             <span class="block truncate">{h.label}</span>

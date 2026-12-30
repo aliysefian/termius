@@ -83,13 +83,13 @@ async def main():
 
         # a search leaves few enough rows to draw them all
         t1 = time.time()
-        await pg.fill('input[placeholder="Search hosts…"]', "host-04200")
+        await pg.fill('input[aria-label="Search hosts…"]', "host-04200")
         await pg.wait_for_timeout(300)
         took = time.time() - t1
         found = await tree.inner_text()
         check("a search finds the host and leaves few enough rows to draw them all", "host-04200" in found and await rows.count() < 10, (await rows.count(), found[:200]))
         print(f"search: {took * 1000:.0f} ms")
-        await pg.fill('input[placeholder="Search hosts…"]', "")
+        await pg.fill('input[aria-label="Search hosts…"]', "")
 
         check("no page errors", not errors, errors[:3])
         await b.close()

@@ -28,6 +28,9 @@
     class?: string;
   } = $props();
 
+  // The text on the button is part of its name: it says what is chosen, and voice control looks for it.
+  const name = $derived(!label || ariaLabel.includes(label) ? ariaLabel : `${ariaLabel}: ${label}`);
+
   let open = $state(false);
   let button = $state<HTMLButtonElement>();
   let panel = $state<HTMLDivElement>();
@@ -84,7 +87,7 @@
   class="inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs transition-colors hover:bg-panel-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent {active ? 'border-accent/60 bg-accent/10 text-accent' : 'border-line text-fg-muted hover:text-fg'} {cls}"
   aria-haspopup="dialog"
   aria-expanded={open}
-  aria-label={ariaLabel}
+  aria-label={name}
   {title}
   onclick={() => void toggle()}
 >

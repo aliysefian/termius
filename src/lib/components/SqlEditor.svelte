@@ -63,6 +63,7 @@
   ]);
 
   const editorTheme = EditorView.theme({
+    ".cm-placeholder": { color: "var(--color-fg-muted)" },
     "&": { height: "100%", color: "var(--color-fg)", backgroundColor: "var(--color-base)" },
     "&.cm-focused": { outline: "2px solid var(--color-accent)", outlineOffset: "-2px" },
     ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-mono)" },

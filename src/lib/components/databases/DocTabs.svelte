@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { Loader2, PanelLeftOpen, PanelRightOpen, Plus, SquareCode, Table2, X } from "lucide-svelte";
   import { keepInView } from "$lib/actions";
   import { databases, type QueryTab } from "$lib/stores/databases.svelte";
@@ -20,7 +21,19 @@
     dbWorkspace.selectDoc(t.id);
   }
 
+  /** Close a tab from the keyboard and keep the focus in the tab list. */
+  async function closeFromKey(t: QueryTab) {
+    await databases.closeTab(t.id);
+    await tick();
+    document.getElementById(`doc-tab-${databases.activeTabId}`)?.focus();
+  }
+
   function key(e: KeyboardEvent, i: number) {
+    if (e.key === "Delete") {
+      e.preventDefault();
+      void closeFromKey(databases.tabs[i]);
+      return;
+    }
     const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? databases.tabs.length - 1 : null;
     if (to === null) return;
     e.preventDefault();
@@ -43,7 +56,9 @@
   {#if explorerHidden}
     <button class="icon-btn m-1 h-7 w-7 shrink-0" title="Show the explorer" aria-label="Show the explorer" onclick={onshowexplorer}><PanelLeftOpen size={15} /></button>
   {/if}
-  <div class="flex min-w-0 flex-1 overflow-x-auto" role="tablist" aria-label="Open documents">
+  <div class="flex min-w-0 flex-1 overflow-x-auto">
+  <!-- Only the tabs are in the tab list; the button after them is not a tab. -->
+  <div class="flex shrink-0" role="tablist" aria-label="Open documents">
     {#each databases.tabs as t, i (t.id)}
       {@const prod = databases.isProduction(t.connId)}
       {@const dirty = databases.isDirty(t)}
@@ -52,6 +67,7 @@
           id="doc-tab-{t.id}"
           role="tab"
           aria-selected={t.id === databases.activeTabId}
+          aria-keyshortcuts="Delete"
           tabindex={t.id === databases.activeTabId ? 0 : -1}
           class="flex max-w-56 items-center gap-1.5 px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent"
           title="{t.title} on {databases.connName(t.connId)}{dirty ? ' · unsaved query' : ''}{hasPending(t.staging) ? ' · changes not saved to the database' : ''}"
@@ -64,9 +80,11 @@
           {#if dirty}<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-label="Unsaved query"></span>{/if}
           {#if hasPending(t.staging)}<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" aria-label="Changes not saved to the database"></span>{/if}
         </button>
-        <button class="icon-btn mr-1 h-5 w-5" title="Close (Ctrl+W)" aria-label="Close {t.title}" onclick={() => databases.closeTab(t.id)}><X size={12} /></button>
+        <!-- For the mouse. From the keyboard: Delete on the tab, or Ctrl+W. -->
+        <button class="icon-btn mr-1 h-5 w-5" title="Close (Ctrl+W)" aria-label="Close {t.title}" aria-hidden="true" tabindex="-1" onclick={() => databases.closeTab(t.id)}><X size={12} /></button>
       </div>
     {/each}
+  </div>
     <button class="icon-btn m-1 h-7 w-7 shrink-0 self-center" title="New query" aria-label="New query" data-testid="db-new-tab" onclick={onnew}><Plus size={14} /></button>
   </div>
   {#if inspectorHidden}

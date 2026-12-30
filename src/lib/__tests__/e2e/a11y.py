@@ -45,61 +45,68 @@ async def scan(pg, where, theme):
             print("            " + n[:170])
 
 
+async def run(b, theme):
+    pg = await b.new_page()
+    await pg.add_init_script(path=os.path.join(HERE, "mock.js"))
+    await pg.add_init_script(HOSTS)
+    await pg.add_init_script("window.__units = 1;")
+    await pg.goto(URL)
+    await pg.evaluate("(t) => localStorage.setItem('sshvault.prefs.v1', JSON.stringify({ appTheme: t }))", theme)
+    await pg.goto(URL)
+    await pg.wait_for_selector("[role=tree] [role=treeitem]", timeout=60000)
+    await pg.wait_for_timeout(500)
+    await pg.add_script_tag(content=AXE)
+
+    await scan(pg, "hosts", theme)
+    await pg.click('button[aria-label="Manage"]'); await pg.wait_for_timeout(300)
+    await scan(pg, "manage menu", theme)
+    await pg.keyboard.press("Escape")
+    await pg.keyboard.press("Control+Shift+P"); await pg.wait_for_timeout(300)
+    await scan(pg, "command palette", theme)
+    await pg.keyboard.press("Escape")
+    await pg.keyboard.press("Control+Shift+P"); await pg.wait_for_timeout(200)
+    await pg.keyboard.type("Take the tour"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(500)
+    await scan(pg, "the tour", theme)
+    await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
+    await pg.click('button[title="New host"]'); await pg.wait_for_timeout(500)
+    await scan(pg, "host form: connection", theme)
+    for tab in ["Route", "Organise", "Automation"]:
+        await pg.click(f'[role=tab]:has-text("{tab}")'); await pg.wait_for_timeout(200)
+        await scan(pg, f"host form: {tab.lower()}", theme)
+    await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+    # An untouched form may still ask "Discard your changes?".
+    if await pg.locator('button:has-text("Discard")').count():
+        await pg.click('button:has-text("Discard")'); await pg.wait_for_timeout(200)
+    for label, name in [("Dashboard", "dashboard"), ("Snippets", "snippets"), ("Tunnels", "tunnels"), ("Databases", "databases"), ("Containers", "containers"), ("Ops", "operations"), ("Runbooks", "runbooks"), ("Settings", "settings")]:
+        await pg.click(f'button[aria-label="{label}"]'); await pg.wait_for_timeout(500)
+        await scan(pg, name, theme)
+        if name == "runbooks":
+            for tab in ["History", "Schedules"]:
+                await pg.click(f'[role=tab]:has-text("{tab}")'); await pg.wait_for_timeout(300)
+                await scan(pg, f"runbooks: {tab.lower()}", theme)
+            await pg.click('[data-testid=schedule-new]'); await pg.wait_for_timeout(300)
+            await scan(pg, "runbooks: new schedule", theme)
+    await pg.click('button[aria-label="Hosts"]')
+    await pg.keyboard.press("Control+Shift+P"); await pg.wait_for_timeout(200)
+    await pg.keyboard.type("Go to Topology"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(800)
+    await scan(pg, "topology", theme)
+    await pg.click('button[aria-label="Hosts"]')
+    await pg.keyboard.press("Control+Shift+P"); await pg.wait_for_timeout(200)
+    await pg.keyboard.type("Import hosts from a cloud"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(500)
+    await scan(pg, "import from a cloud", theme)
+    await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
+    await pg.keyboard.press("Control+Shift+Backquote"); await pg.wait_for_timeout(1500)
+    await scan(pg, "a terminal tab", theme)
+    await pg.close()
+
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=EXE) if EXE else await p.chromium.launch()
-        for theme in ["dark", "light", "contrast"]:
-            pg = await b.new_page(viewport={"width": 1400, "height": 900})
-            await pg.add_init_script(path=os.path.join(HERE, "mock.js"))
-            await pg.add_init_script(HOSTS)
-            await pg.add_init_script("window.__units = 1;")
-            await pg.goto(URL)
-            await pg.evaluate("(t) => localStorage.setItem('sshvault.prefs.v1', JSON.stringify({ appTheme: t }))", theme)
-            await pg.goto(URL)
-            await pg.wait_for_timeout(2500)
-            await pg.add_script_tag(content=AXE)
-
-            await scan(pg, "hosts", theme)
-            await pg.click('button[aria-label="Manage"]'); await pg.wait_for_timeout(300)
-            await scan(pg, "manage menu", theme)
-            await pg.keyboard.press("Escape")
-            await pg.keyboard.press("Control+Shift+P"); await pg.wait_for_timeout(300)
-            await scan(pg, "command palette", theme)
-            await pg.keyboard.press("Escape")
-            await pg.keyboard.press("Control+Shift+P"); await pg.wait_for_timeout(200)
-            await pg.keyboard.type("Take the tour"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(500)
-            await scan(pg, "the tour", theme)
-            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
-            await pg.click('button[title="New host"]'); await pg.wait_for_timeout(500)
-            await scan(pg, "host form: connection", theme)
-            for tab in ["Route", "Organise", "Automation"]:
-                await pg.click(f'[role=tab]:has-text("{tab}")'); await pg.wait_for_timeout(200)
-                await scan(pg, f"host form: {tab.lower()}", theme)
-            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
-            # An untouched form may still ask "Discard your changes?".
-            if await pg.locator('button:has-text("Discard")').count():
-                await pg.click('button:has-text("Discard")'); await pg.wait_for_timeout(200)
-            for label, name in [("Dashboard", "dashboard"), ("Snippets", "snippets"), ("Tunnels", "tunnels"), ("Databases", "databases"), ("Containers", "containers"), ("Ops", "operations"), ("Runbooks", "runbooks"), ("Settings", "settings")]:
-                await pg.click(f'button[aria-label="{label}"]'); await pg.wait_for_timeout(500)
-                await scan(pg, name, theme)
-                if name == "runbooks":
-                    for tab in ["History", "Schedules"]:
-                        await pg.click(f'[role=tab]:has-text("{tab}")'); await pg.wait_for_timeout(300)
-                        await scan(pg, f"runbooks: {tab.lower()}", theme)
-                    await pg.click('[data-testid=schedule-new]'); await pg.wait_for_timeout(300)
-                    await scan(pg, "runbooks: new schedule", theme)
-            await pg.click('button[aria-label="Hosts"]')
-            await pg.keyboard.press("Control+Shift+P"); await pg.wait_for_timeout(200)
-            await pg.keyboard.type("Go to Topology"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(800)
-            await scan(pg, "topology", theme)
-            await pg.click('button[aria-label="Hosts"]')
-            await pg.keyboard.press("Control+Shift+P"); await pg.wait_for_timeout(200)
-            await pg.keyboard.type("Import hosts from a cloud"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(500)
-            await scan(pg, "import from a cloud", theme)
-            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
-            await pg.keyboard.press("Control+Shift+Backquote"); await pg.wait_for_timeout(1500)
-            await scan(pg, "a terminal tab", theme)
-            await pg.close()
+        # Each theme has a browser context of its own (the theme is in localStorage), so they can run together.
+        themes = ["dark", "light", "contrast"]
+        contexts = [await b.new_context(viewport={"width": 1400, "height": 900}) for _ in themes]
+        await asyncio.gather(*(run(c, t) for c, t in zip(contexts, themes)))
         await b.close()
     bad = [f for f in found if f["impact"] in ("serious", "critical")]
     print(f"\n{len(found)} findings, {len(bad)} serious or critical")

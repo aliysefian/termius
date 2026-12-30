@@ -199,7 +199,7 @@
     aria-label="Editing {name}"
     data-testid="remote-editor"
   >
-    <header class="flex items-center gap-3 border-b border-line bg-panel px-4 py-2">
+    <div class="flex items-center gap-3 border-b border-line bg-panel px-4 py-2">
       {#if env.value}<Badge tone={env.tone}>{env.short ?? ""}</Badge>{/if}
       <span class="shrink-0 text-xs text-fg-muted">{where}</span>
       <span class="min-w-0 flex-1 truncate font-mono text-xs tabular-nums" title={path} data-testid="editor-path">{path}</span>
@@ -212,7 +212,7 @@
         {#if saving}<Loader2 size={12} class="animate-spin" />{/if} Save
       </button>
       <button class="icon-btn h-7 w-7" aria-label="Close" title="Close (Esc)" onclick={() => void requestClose()}><X size={14} /></button>
-    </header>
+    </div>
 
     {#if bar?.kind === "sudo"}
       <div class="flex flex-wrap items-center gap-3 border-b border-warning/30 bg-warning/10 px-4 py-2 text-xs text-warning" role="alert" data-testid="sudo-bar">

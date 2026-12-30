@@ -233,6 +233,7 @@
         role="separator"
         aria-orientation={d.dir === "row" ? "vertical" : "horizontal"}
         aria-label="Resize split"
+        aria-valuenow={Math.round((d.dir === "row" ? d.at.x / total.cols : d.at.y / total.rows) * 100)}
         tabindex="0"
         title="Drag to resize"
         onpointerdown={(e) => startDrag(e, d)}

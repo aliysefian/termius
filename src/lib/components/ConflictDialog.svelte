@@ -166,8 +166,8 @@
             {:else}
               {#each b.lines as l, li (li)}
                 <div class="flex whitespace-pre {lineClass(l.kind)}" data-kind={l.kind}>
-                  <span class="w-10 shrink-0 select-none px-1 text-right text-fg-muted/70">{l.oldNo ?? ""}</span>
-                  <span class="w-10 shrink-0 select-none px-1 text-right text-fg-muted/70">{l.newNo ?? ""}</span>
+                  <span class="w-10 shrink-0 select-none px-1 text-right text-fg-muted">{l.oldNo ?? ""}</span>
+                  <span class="w-10 shrink-0 select-none px-1 text-right text-fg-muted">{l.newNo ?? ""}</span>
                   <span class="w-4 shrink-0 select-none text-center">{mark(l.kind)}</span>
                   <span class="min-w-0 flex-1 pr-3">{l.text}</span>
                 </div>
@@ -178,11 +178,11 @@
           {#each rows as r, ri (ri)}
             <div class="grid grid-cols-2">
               <div class="flex whitespace-pre border-r border-line {r.left ? lineClass(r.left.kind) : 'bg-panel/40'}" data-kind={r.left?.kind ?? "none"}>
-                <span class="w-10 shrink-0 select-none px-1 text-right text-fg-muted/70">{r.left?.oldNo ?? ""}</span>
+                <span class="w-10 shrink-0 select-none px-1 text-right text-fg-muted">{r.left?.oldNo ?? ""}</span>
                 <span class="min-w-0 flex-1 overflow-hidden px-2">{r.left?.text ?? ""}</span>
               </div>
               <div class="flex whitespace-pre {r.right ? lineClass(r.right.kind) : 'bg-panel/40'}" data-kind={r.right?.kind ?? "none"}>
-                <span class="w-10 shrink-0 select-none px-1 text-right text-fg-muted/70">{r.right?.newNo ?? ""}</span>
+                <span class="w-10 shrink-0 select-none px-1 text-right text-fg-muted">{r.right?.newNo ?? ""}</span>
                 <span class="min-w-0 flex-1 overflow-hidden px-2">{r.right?.text ?? ""}</span>
               </div>
             </div>

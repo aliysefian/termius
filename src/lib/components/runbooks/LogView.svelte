@@ -93,9 +93,9 @@
         <div style="transform: translateY({range.start * ROW_H}px)">
           {#each shown as l (l.n)}
             <div class="flex gap-2 whitespace-pre px-3 {l.stream === 'error' ? 'bg-danger/5' : ''}" style="height: {ROW_H}px; line-height: {ROW_H}px">
-              <span class="shrink-0 text-fg-muted/70">{clock(l.at)}</span>
+              <span class="shrink-0 text-fg-muted">{clock(l.at)}</span>
               <span class="w-28 shrink-0 truncate text-accent" title={l.host}>[{l.host}]</span>
-              <span class="w-8 shrink-0 text-fg-muted/70">{l.step !== null ? `#${l.step + 1}` : ""}</span>
+              <span class="w-8 shrink-0 text-fg-muted">{l.step !== null ? `#${l.step + 1}` : ""}</span>
               <span class="min-w-0 {tone[l.stream]}">{#if l.stream === "stderr"}<span class="sr-only">stderr: </span>{/if}{l.text}</span>
             </div>
           {/each}

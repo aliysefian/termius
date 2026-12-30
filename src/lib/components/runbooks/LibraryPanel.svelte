@@ -101,7 +101,7 @@
       {#each groups as g (g.name)}
         <section aria-label={g.name}>
           <button class="flex w-full items-center gap-1 px-3 pb-0.5 pt-2.5 text-left text-[11px] font-medium uppercase tracking-wide text-fg-muted hover:text-fg" aria-expanded={!collapsed[g.name] || searching} onclick={() => (collapsed[g.name] = !collapsed[g.name])}>
-            {#if collapsed[g.name] && !searching}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}{g.name}<span class="font-normal normal-case tracking-normal text-fg-muted/70">({g.items.length})</span>
+            {#if collapsed[g.name] && !searching}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}{g.name}<span class="font-normal normal-case tracking-normal text-fg-muted">({g.items.length})</span>
           </button>
           {#if !collapsed[g.name] || searching}{#each g.items as item (item.id)}{@render row(item)}{/each}{/if}
         </section>

@@ -171,6 +171,10 @@
     role="separator"
     aria-orientation="horizontal"
     aria-label="Resize the editor"
+    aria-valuenow={editorH}
+    aria-valuemin={96}
+    aria-valuemax={Math.max(editorH, (box?.clientHeight ?? 600) - 160)}
+    aria-valuetext="{editorH} pixels high"
     tabindex="0"
     title="Drag to resize the editor"
     onpointerdown={down}

@@ -343,7 +343,8 @@
     bind:clientHeight={viewport}
     onscroll={onScroll}
     class="relative flex-1 overflow-y-auto px-2 pb-4 {rootDrop ? 'bg-accent/5' : ''}"
-    role="tree"
+    role={filtered.length ? "tree" : "group"}
+    aria-label={t("hosts.title")}
     tabindex="-1"
     onkeydown={onTreeKeydown}
     onfocusin={(e) => {
@@ -382,7 +383,8 @@
     {:else}
       {#if favorites.length}
         <div class="mb-1">
-          <button class="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-sm text-fg-muted hover:bg-panel-hover" aria-expanded={!favoritesFolded} onclick={() => ui.toggleGroup(FAV_KEY)}>
+          <!-- Enter and Space fold this section; the list would open the host that was focused last. -->
+          <button role="treeitem" aria-level={1} aria-selected="false" class="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-sm text-fg-muted hover:bg-panel-hover" aria-expanded={!favoritesFolded} onkeydown={(e) => (e.key === "Enter" || e.key === " ") && e.stopPropagation()} onclick={() => ui.toggleGroup(FAV_KEY)}>
             {#if favoritesFolded}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}
             <Star size={13} class="text-warning" fill="currentColor" />
             <span class="sr-only">{t("hosts.favorites")}</span>

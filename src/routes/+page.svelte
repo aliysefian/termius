@@ -309,7 +309,7 @@
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
 
 {#if !ready}
-  <div class="flex h-screen items-center justify-center"><Spinner label="Starting…" /></div>
+  <main class="flex h-screen items-center justify-center" aria-label="SSHVault"><Spinner label="Starting…" /></main>
 {:else if !vaultStore.unlocked}
   <UnlockScreen />
 {:else}

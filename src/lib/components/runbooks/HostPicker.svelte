@@ -83,7 +83,7 @@
         onclick={() => !disabled && toggle(h.id)}
         onkeydown={(e) => !disabled && key(e, h.id)}
       >
-        <input type="checkbox" class="accent-input" tabindex="-1" checked={picked.has(h.id)} aria-hidden="true" {disabled} />
+        <input type="checkbox" class="accent-input" tabindex="-1" checked={picked.has(h.id)} aria-hidden="true" inert {disabled} />
         <span class="min-w-0 flex-1 truncate">{h.label}</span>
         {#if h.group}<span class="max-w-24 shrink-0 truncate text-[11px] text-fg-muted">{h.group}</span>{/if}
         {#if h.production}<span class="shrink-0 rounded bg-danger/15 px-1.5 text-[10px] text-danger">production</span>{/if}

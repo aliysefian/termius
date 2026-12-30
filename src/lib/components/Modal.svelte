@@ -74,10 +74,11 @@
     tabindex="-1"
     onkeydown={(e) => dialog && trapTab(e, dialog)}
   >
-    <header class="flex items-center justify-between border-b border-line px-5 py-3">
+    <!-- Not a <header>: outside the main area that is a second page banner. -->
+    <div class="flex items-center justify-between border-b border-line px-5 py-3">
       <h2 id={titleId} class="text-sm font-semibold">{title}</h2>
       <button class="icon-btn" onclick={() => void requestClose()} aria-label="Close"><X size={16} /></button>
-    </header>
+    </div>
     <div class="flex-1 overflow-y-auto px-5 py-4">
       {@render children()}
     </div>

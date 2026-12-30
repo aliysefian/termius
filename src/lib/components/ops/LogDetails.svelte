@@ -72,11 +72,11 @@
         <p class="p-3 font-sans text-fg-muted">{around.error ?? "Not available."}</p>
       {:else}
         {#each around.before as r, i (i)}
-          <div class="flex gap-2 px-2 py-0.5 text-fg-muted"><span class="shrink-0">{when(r)}</span><span class="shrink-0 text-fg-muted/70">{r.unit || r.ident}</span><span class="min-w-0 break-all">{r.message}</span></div>
+          <div class="flex gap-2 px-2 py-0.5 text-fg-muted"><span class="shrink-0">{when(r)}</span><span class="shrink-0 text-fg-muted">{r.unit || r.ident}</span><span class="min-w-0 break-all">{r.message}</span></div>
         {/each}
         <div class="flex gap-2 border-y border-accent/40 bg-accent/10 px-2 py-0.5 text-fg"><span class="shrink-0">{when(row)}</span><span class="shrink-0">{row.unit || row.ident}</span><span class="min-w-0 break-all">{row.message}</span></div>
         {#each around.after as r, i (i)}
-          <div class="flex gap-2 px-2 py-0.5 text-fg-muted"><span class="shrink-0">{when(r)}</span><span class="shrink-0 text-fg-muted/70">{r.unit || r.ident}</span><span class="min-w-0 break-all">{r.message}</span></div>
+          <div class="flex gap-2 px-2 py-0.5 text-fg-muted"><span class="shrink-0">{when(r)}</span><span class="shrink-0 text-fg-muted">{r.unit || r.ident}</span><span class="min-w-0 break-all">{r.message}</span></div>
         {/each}
         {#if around.before.length + around.after.length === 0}<p class="p-2 font-sans text-fg-muted">The journal has nothing else near this entry.</p>{/if}
       {/if}

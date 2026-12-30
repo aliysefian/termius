@@ -147,11 +147,11 @@
       {onscroll}
       onkeydown={key}
       class="absolute inset-0 overflow-auto font-mono text-xs leading-5 focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-accent"
-      role="grid"
+      role={rows.length ? "grid" : "group"}
       tabindex="0"
       aria-label="Log events"
-      aria-rowcount={rows.length}
-      aria-activedescendant={opsLogs.selected ? `logrow-${opsLogs.selected}` : undefined}
+      aria-rowcount={rows.length || undefined}
+      aria-activedescendant={rows.length && opsLogs.selected ? `logrow-${opsLogs.selected}` : undefined}
       data-testid="log-scroller"
     >
       {#if rows.length > 0}

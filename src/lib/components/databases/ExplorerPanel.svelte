@@ -333,7 +333,7 @@
     bind:this={scroller}
     bind:clientHeight={viewport}
     class="relative min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/50"
-    role="tree"
+    role={connections.length && rows.length ? "tree" : "group"}
     aria-label="Database objects"
     tabindex="0"
     onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
@@ -386,14 +386,14 @@
                   {#if env.short}<span class="shrink-0"><Badge tone={env.tone ?? "neutral"}>{env.short}</Badge></span>{/if}
                   {#if c?.tls === "disable" && !c?.ssh_host_id}<span class="shrink-0 text-warning" title="Not encrypted: the password and rows cross the network in clear text"><TriangleAlert size={12} aria-label="Not encrypted" /></span>{/if}
                 </button>
-                <span class="shrink-0 text-[10px] text-fg-muted/70">{engineInfo(r.engine ?? "").label.split(" ")[0]}</span>
+                <span class="shrink-0 text-[10px] text-fg-muted">{engineInfo(r.engine ?? "").label.split(" ")[0]}</span>
                 {#if s}<button class="icon-btn h-6 w-6 opacity-0 focus:opacity-100 group-hover:opacity-100" title="New query" aria-label="New query on {r.label}" onclick={() => onnewquery(r.connId)}><Plus size={13} /></button>{/if}
               </div>
             {:else if r.kind === "group"}
               <div class="flex items-center {focused ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''}" style="height: {ROW_H}px; {pad(r)}" role="treeitem" aria-level={r.depth + 1} aria-expanded={r.open} aria-selected="false" data-key={r.key} tabindex="-1">
                 <button class="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11px] font-medium uppercase tracking-wide text-fg-muted hover:text-fg" onclick={() => activate(r)}>
                   {#if r.open}<ChevronDown size={12} class="shrink-0" />{:else}<ChevronRight size={12} class="shrink-0" />{/if}
-                  {r.label}<span class="font-normal normal-case tracking-normal text-fg-muted/70">({r.count})</span>
+                  {r.label}<span class="font-normal normal-case tracking-normal text-fg-muted">({r.count})</span>
                 </button>
               </div>
             {:else if r.kind === "node" && r.node}
@@ -418,7 +418,7 @@
                   {/if}
                   <Icon size={13} class="shrink-0 {r.node.kind === 'database' || r.node.kind === 'schema' ? 'text-accent' : 'text-fg-muted'}" />
                   <span class="truncate text-xs {r.node.detail === 'system' ? 'text-fg-muted' : ''}">{#each highlightParts(r.node.name, dbWorkspace.query) as p}{#if p.match}<mark class="rounded-sm bg-accent/30 text-fg">{p.text}</mark>{:else}{p.text}{/if}{/each}</span>
-                  {#if r.node.detail}<span class="ml-1 min-w-0 shrink truncate text-[11px] text-fg-muted/70">{r.node.detail.startsWith("~") ? `≈ ${r.node.detail.slice(1)}` : r.node.detail}</span>{/if}
+                  {#if r.node.detail}<span class="ml-1 min-w-0 shrink truncate text-[11px] text-fg-muted">{r.node.detail.startsWith("~") ? `≈ ${r.node.detail.slice(1)}` : r.node.detail}</span>{/if}
                 </button>
                 {#if tableish}
                   <button class="icon-btn h-5 w-5 opacity-0 focus:opacity-100 group-hover/node:opacity-100" title="Open data" aria-label="Open data of {r.node.name}" onclick={() => open(r)}><Table2 size={12} /></button>
@@ -430,7 +430,7 @@
                 <button class="flex min-w-0 flex-1 items-center gap-1.5 text-left" onclick={() => activate(r)} ondblclick={() => open(r)} title="{r.hit.parent.join('.')}.{r.hit.name} · click to find it in the tree">
                   <Icon size={13} class="shrink-0 text-fg-muted" />
                   <span class="truncate text-xs">{#each highlightParts(r.hit.name, dbWorkspace.query) as p}{#if p.match}<mark class="rounded-sm bg-accent/30 text-fg">{p.text}</mark>{:else}{p.text}{/if}{/each}</span>
-                  <span class="ml-1 min-w-0 shrink truncate text-[11px] text-fg-muted/70">{r.hit.parent.join(".")}</span>
+                  <span class="ml-1 min-w-0 shrink truncate text-[11px] text-fg-muted">{r.hit.parent.join(".")}</span>
                 </button>
               </div>
             {:else if r.kind === "hits-header"}

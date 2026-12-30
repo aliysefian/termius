@@ -33,12 +33,13 @@
   <button
     class="mx-auto flex h-9 w-full max-w-[560px] min-w-0 items-center gap-2 rounded-xl border border-line bg-panel px-3 text-left text-sm text-fg-muted hover:border-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     title={tip("Search hosts, commands and files", "palette-alt")}
-    aria-label="Search hosts, commands and files"
+    aria-keyshortcuts="Control+K"
     onclick={() => (ui.paletteOpen = true)}
   >
     <Search size={14} class="shrink-0" />
-    <span class="min-w-0 flex-1 truncate">Search</span>
-    <span class="hidden shrink-0 md:block"><Kbd keys="Ctrl+K" /></span>
+    <!-- The name of the button starts with the word on it, so that voice control ("click Search") finds it. -->
+    <span class="min-w-0 flex-1 truncate">Search<span class="sr-only"> hosts, commands and files</span></span>
+    <span class="hidden shrink-0 md:block" aria-hidden="true"><Kbd keys="Ctrl+K" /></span>
   </button>
 
   <div class="flex shrink-0 items-center gap-0.5">

@@ -200,13 +200,13 @@
 
 <div class="fixed inset-0 z-50 flex justify-end bg-black/50" role="presentation" onmousedown={(e) => e.target === e.currentTarget && (ui.configHistory = null)}>
   <div class="flex h-full w-[85vw] max-w-5xl flex-col border-l border-line bg-base" role="dialog" aria-modal="true" aria-label="Config Time-Machine" data-testid="config-history">
-    <header class="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4">
+    <div class="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4">
       <History size={15} class="text-accent" />
       <h2 class="text-sm font-semibold">Config Time-Machine</h2>
       <span class="font-mono text-xs tabular-nums text-fg-muted">{snapshotVault.usage.snapshots} snapshots · {formatBytes(snapshotVault.usage.bytes)}</span>
       <div class="flex-1"></div>
       <button class="icon-btn h-7 w-7" aria-label="Close" onclick={() => (ui.configHistory = null)}><X size={15} /></button>
-    </header>
+    </div>
 
     <div class="flex min-h-0 flex-1">
       <!-- Tracked files -->
