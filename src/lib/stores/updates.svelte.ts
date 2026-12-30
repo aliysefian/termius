@@ -1,6 +1,9 @@
 // Self-update. Two routes to the same result:
 //  - signed: builds with an update-signing key use the Tauri updater, which
 //    checks each download against that key (latest.json in the release);
+//    A build that has the key never installs an update without that check; a
+//    release with no signed feed is only offered as a link to its page.
+//    (.deb and .rpm installs, which that updater does not cover, use GitHub);
 //  - GitHub: every other build checks the public Releases page, downloads the
 //    installer that matches how it was installed, verifies it against the
 //    SHA-256 GitHub publishes, and installs it (release.rs).
@@ -120,7 +123,7 @@ class UpdateStore {
       if (!u) return null;
       return { version: u.version, url: RELEASES_URL, notes: u.body ?? "", date: u.date ?? null, size: null, install: "signed", signed: u };
     } catch {
-      // No latest.json in this release: fall back to GitHub.
+      // No latest.json in this release, or it could not be read: GitHub still says what is newest.
       return null;
     }
   }
@@ -128,13 +131,17 @@ class UpdateStore {
   async #checkGitHub(): Promise<AvailableUpdate | null> {
     const r = await invoke<ReleaseCheck>("release_check");
     if (!r.newer) return null;
+    // Installing without the signature here would let anyone who can publish a release skip the check by leaving the
+    // signed feed out of it.
+    const mustBeSigned = !!this.info?.enabled && this.info.can_install;
+    const automatic = !!r.asset && !mustBeSigned;
     return {
       version: r.latest,
       url: r.url,
       notes: r.notes,
       date: r.published_at,
       size: r.asset?.size ?? null,
-      install: r.asset ? r.install : "manual",
+      install: automatic ? r.install : "manual",
     };
   }
 

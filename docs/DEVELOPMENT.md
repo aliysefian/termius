@@ -146,7 +146,10 @@ There are two ways an update is verified and installed:
 
 - **Signed (preferred).** Builds made with an update-signing key use the
   Tauri updater. It reads `latest.json` from the release and installs only
-  files whose signature matches the public key built into the app.
+  files whose signature matches the public key built into the app. If a
+  release has no `latest.json`, such a build offers a link to the release
+  page and installs nothing itself. `.deb` and `.rpm` installs are not
+  covered by this updater and keep using the checksum route below.
 - **GitHub checksum (every other build).** The app asks the GitHub API for
   the latest release of `aliysefian/termius`, picks the installer that
   matches how it was installed, downloads it, and installs it only if it
