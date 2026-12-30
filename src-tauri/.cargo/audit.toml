@@ -10,4 +10,13 @@ ignore = [
   # connection, which a desktop SSH client does not offer in practice; Ed25519 and ECDSA keys are not affected. Reviewed
   # 2026-10-09; look again when the `rsa` crate publishes a fixed release or the SSH library moves off it.
   "RUSTSEC-2023-0071",
+
+  # zbus 4.4.0 (two advisories) and zvariant 4.2.0: a program already running on the same computer can make a D-Bus
+  # client use too much memory or stop. They come only from `keyring` 3, which SSHVault uses on Linux to reach the
+  # system keychain; no 4.x release has the fix, and `keyring` 4 stores entries through a different API, so moving to it
+  # must first be shown to keep the entries people already have. Nothing can be read or changed through them. Our own
+  # zbus and zvariant 5.x are on the fixed versions. Reviewed 2026-12-30; remove with the move to `keyring` 4.
+  "RUSTSEC-2026-0724",
+  "RUSTSEC-2026-0740",
+  "RUSTSEC-2026-0741",
 ]
